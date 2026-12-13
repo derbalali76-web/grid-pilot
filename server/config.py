@@ -78,7 +78,9 @@ GRID_TIER_GROWTH = 1.0            # تباعد الطبقات كلما نزلن�
 HEDGE_ENABLED = False             # فتح بيع على المكشوف إذا كسر السعر أسفل الشبكة
 HEDGE_TRIGGER_PERCENT = 3.0       # المسافة تحت أدنى طبقة لتفعيل الحماية
 HEDGE_RELEASE_PERCENT = 2.0       # العودة فوق خط التفعيل بهذه النسبة لرفع الحماية
-HEDGE_SYMBOL = "SOLUSDT"          # العقد الدائم المستخدم للحماية
+RECENTER_ENABLED = False          # إذا بقيت الحماية طويلاً: بيع العملات + إغلاق العقد + شبكة جديدة حول السعر
+RECENTER_AFTER_HOURS = 72
+HEDGE_SYMBOL = "SOLUSDC"          # عقود USDC (رسوم Maker صفرية غالباً — تحقق من حسابك)          # العقد الدائم المستخدم للحماية
 HEDGE_LEVERAGE = 2
 HEDGE_QTY_STEP = "0.01"
 

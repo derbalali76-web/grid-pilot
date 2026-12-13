@@ -210,5 +210,61 @@
    "HEDGE_TRIGGER_PERCENT": 5,
    "HEDGE_RELEASE_PERCENT": 3
   }
+ },
+ "Z1": {
+  "title": "0.20% + حماية 3/2 + إعادة تمركز بعد 72 ساعة",
+  "settings": {
+   "HEDGE_ENABLED": true,
+   "RECENTER_ENABLED": true,
+   "RECENTER_AFTER_HOURS": 72
+  }
+ },
+ "Z2": {
+  "title": "0.20% + حماية 3/2 + إعادة تمركز بعد 24 ساعة",
+  "settings": {
+   "HEDGE_ENABLED": true,
+   "RECENTER_ENABLED": true,
+   "RECENTER_AFTER_HOURS": 24
+  }
+ },
+ "Z3": {
+  "title": "0.20% + حماية 3/2 + إعادة تمركز بعد أسبوع",
+  "settings": {
+   "HEDGE_ENABLED": true,
+   "RECENTER_ENABLED": true,
+   "RECENTER_AFTER_HOURS": 168
+  }
+ },
+ "Z4": {
+  "title": "0.70% + حماية 6/3 + إعادة تمركز 72 ساعة",
+  "settings": {
+   "HEDGE_ENABLED": true,
+   "RECENTER_ENABLED": true,
+   "GRID_STEP_PERCENT": 0.7,
+   "HEDGE_TRIGGER_PERCENT": 6,
+   "HEDGE_RELEASE_PERCENT": 3,
+   "RECENTER_AFTER_HOURS": 72
+  }
+ },
+ "Z5": {
+  "title": "0.20% + تدرج 5% + حماية + إعادة تمركز 72 ساعة",
+  "settings": {
+   "HEDGE_ENABLED": true,
+   "RECENTER_ENABLED": true,
+   "GRID_TIER_GROWTH": 1.05,
+   "RECENTER_AFTER_HOURS": 72
+  }
+ },
+ "Z6": {
+  "title": "متكيف ×0.3 + تدرج 5% + إعادة توزيع + حماية + تمركز 72 ساعة",
+  "settings": {
+   "HEDGE_ENABLED": true,
+   "RECENTER_ENABLED": true,
+   "ADAPTIVE_STEP": true,
+   "ATR_MULT": 0.3,
+   "GRID_TIER_GROWTH": 1.05,
+   "RESPACE_ON_REGIME": true,
+   "RECENTER_AFTER_HOURS": 72
+  }
  }
 }

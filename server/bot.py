@@ -77,6 +77,8 @@ EDITABLE = {
     "RESPACE_ON_REGIME": (bool, None, None),
     "RESPACE_CHANGE_RATIO": (float, 0.1, 5),
     "HEDGE_ENABLED": (bool, None, None),
+    "RECENTER_ENABLED": (bool, None, None),
+    "RECENTER_AFTER_HOURS": (int, 1, 720),
     "HEDGE_TRIGGER_PERCENT": (float, 0.5, 50),
     "HEDGE_RELEASE_PERCENT": (float, 0.1, 50),
 }

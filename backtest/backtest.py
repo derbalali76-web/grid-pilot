@@ -240,7 +240,7 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
         "final_stuck": sum(1 for t in eng.trades if t.stuck),
         "extra_layers": eng.extra_layers,
         "hedge_pnl": round(hedge_pnl, 2), "hedge_opens": eng.hedge_state.get("opens", 0),
-        "hedge_fees": round(float(eng.hedge_state.get("fees", 0)), 2),
+        "hedge_fees": round(float(eng.hedge_state.get("fees", 0)), 2), "recenters": eng.recenters,
         "stop_exits": eng.stop_exits, "stop_loss_total": round(float(eng.stop_loss_total), 2),
         "final_coin_pct": round(float(base) * last_price / eq * 100, 1) if eq else 0,
         "runtime_sec": round(_real_time.time() - t0),

@@ -489,6 +489,10 @@ class Engine:
         self.hedge_on = st.get("hedge_on", False)
         self.hedge_trigger = D(st["hedge_trigger"]) if st.get("hedge_trigger") else None
         self.hedge = None
+        self.hedge_opened_at = st.get("hedge_opened_at", 0.0)
+        self.recentering = st.get("recentering", False)
+        self.recenters = st.get("recenters", 0)
+        self.pending_respace = False
         self.dyn_step = D(st["dyn_step"]) if st.get("dyn_step") else None
         self.regime = st.get("regime", {})
         self.regime_checked_at = 0.0
@@ -516,6 +520,7 @@ class Engine:
             "crash_until": self.crash_until, "buys_blocked": self.buys_blocked,
             "stop_exits": self.stop_exits, "stop_loss_total": str(self.stop_loss_total),
             "hedge": self.hedge_state, "hedge_on": self.hedge_on,
+            "hedge_opened_at": self.hedge_opened_at, "recentering": self.recentering, "recenters": self.recenters,
             "dyn_step": None if self.dyn_step is None else str(self.dyn_step), "regime": self.regime,
             "hedge_trigger": None if self.hedge_trigger is None else str(self.hedge_trigger),
             "saved_at": time.time(),
@@ -757,7 +762,7 @@ class Engine:
         t.cost -= cost_part
         t.offset -= offset_part
         self.cycles += 1
-        if t.kind == "BOTTOM":
+        if t.kind == "BOTTOM" and not t.stopping:
             self.bottom_cycles += 1
             self.bottom_profit_total += profit
             self.offset_pool += profit  # أرباح القاع تذهب لصندوق التخفيض
@@ -956,18 +961,46 @@ class Engine:
                     log.error(self.last_error)
                     return
                 self.hedge_on, self.hedge_trigger = True, trigger
+                self.hedge_opened_at = time.time()
                 self.notify("danger", "تفعيل الحماية بالعقود",
                             f"السعر {mid:.2f} كسر أسفل الشبكة. بيع على المكشوف {inventory} لتجميد الخسارة.", True)
             return
         # الحماية مفعّلة
         release = self.hedge_trigger * (ONE + D(self.s.HEDGE_RELEASE_PERCENT) / HUNDRED)
+        hours = float(getattr(self.s, "RECENTER_AFTER_HOURS", 0) or 0)
+        if (getattr(self.s, "RECENTER_ENABLED", False) and hours > 0 and not self.recentering
+                and time.time() - self.hedge_opened_at >= hours * 3600):
+            # إعادة التمركز: بيع كل العملات المحتجزة (الخسارة مجمدة أصلاً بالعقد) ثم شبكة جديدة حول السعر
+            self.recentering = True
+            for t in self.trades:
+                if t.qty > 0:
+                    t.stopping = True
+            self.notify("warning", "إعادة التمركز",
+                        f"الحماية مفعّلة منذ {hours:.0f} ساعة. بيع {inventory} وإغلاق العقد تدريجياً ثم شبكة جديدة حول {mid:.2f}.", True)
+        if self.recentering and inventory <= 0:
+            try:
+                h.set_short(ZERO, mid)
+            except Exception as e:
+                self.last_error = f"HEDGE close: {e}"
+                log.error(self.last_error)
+                return
+            self.hedge_on, self.recentering = False, False
+            self.recenters += 1
+            self.pending_respace = True
+            self.notify("success", "اكتملت إعادة التمركز",
+                        f"الكاش متحرر. شبكة جديدة حول {mid:.2f} (ربح الحماية الإجمالي {h.total_pnl(mid):.2f}$).", True)
+            return
         try:
             if mid > release or not getattr(self.s, "HEDGE_ENABLED", False):
                 h.set_short(ZERO, mid)
                 self.hedge_on = False
+                if self.recentering:  # السعر عاد: نلغي إعادة التمركز ونترك ما لم يُبع
+                    self.recentering = False
+                    for t in self.trades:
+                        t.stopping = False
                 self.notify("success", "رفع الحماية",
                             f"عاد السعر إلى {mid:.2f}. أُغلق العقد (ربح/خسارة الحماية الإجمالية {h.total_pnl(mid):.2f}$).", True)
-            elif inventory > 0 and abs(h.qty - inventory) > inventory * D("0.1"):
+            elif inventory > 0 and abs(h.qty - inventory) > inventory * (D("0.02") if self.recentering else D("0.1")):
                 h.set_short(inventory, mid)  # مطابقة حجم الحماية مع المخزون
         except Exception as e:
             self.last_error = f"HEDGE adjust: {e}"
@@ -979,7 +1012,7 @@ class Engine:
     def check_stop_loss(self, mid):
         """وقف الخسارة للصفقات العالقة: إذا تجاوزت الخسارة النسبة المحددة تُباع عند أفضل سعر Maker."""
         pct = D(getattr(self.s, "STUCK_STOP_LOSS_PERCENT", 0) or 0)
-        if pct <= 0 or not self.can_sell():
+        if not self.can_sell():
             return
         ask_px = ceil_step(self.ask, self.f.tick)
         for t in list(self.trades):
@@ -993,7 +1026,7 @@ class Engine:
                         t.sell_price = ask_px
                         self.place_sell(t)
                 continue
-            if not t.stuck:
+            if not t.stuck or pct <= 0:
                 continue
             eff = t.cost - t.offset
             if eff <= 0:
@@ -1221,6 +1254,9 @@ class Engine:
         self.update_regime()
         self.manage_hedge(mid)
         self.update_guards(mid)
+        if self.pending_respace and self.can_buy():
+            self.pending_respace = False
+            self.respace_buys()
         self.classify_stuck(mid)
         self.check_stop_loss(mid)
         if self.control == RUNNING:
@@ -1291,7 +1327,8 @@ class Engine:
             "hedge": {"enabled": bool(getattr(self.s, "HEDGE_ENABLED", False)), "on": self.hedge_on,
                       "qty": float(self.hedge.qty) if self.hedge else 0.0,
                       "pnl": float(self.hedge_pnl(mid)) if self.hedge_state else 0.0,
-                      "trigger": None if self.hedge_trigger is None else float(self.hedge_trigger)},
+                      "trigger": None if self.hedge_trigger is None else float(self.hedge_trigger),
+                      "recentering": self.recentering, "recenters": self.recenters},
             "guards": {"trend_on": bool(getattr(self.s, "TREND_FILTER", False)),
                        "trend_bearish": self.trend_bearish,
                        "trend_ma": None if self.trend_ma is None else float(self.trend_ma),
