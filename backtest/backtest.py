@@ -110,6 +110,7 @@ class FeedClient:
         self.price = 0.0
         self.daily, self.cur_day, self.last_close = [], None, 0.0
         self.lot = "0.001"
+        self.hourly, self.cur_hour, self.hbar = [], None, None
 
     def get_symbol_info(self, symbol):
         return {"baseAsset": "SOL", "quoteAsset": "USD", "orderTypes": ["LIMIT", "LIMIT_MAKER"],
@@ -117,8 +118,19 @@ class FeedClient:
                             {"filterType": "LOT_SIZE", "stepSize": self.lot, "minQty": self.lot},
                             {"filterType": "NOTIONAL", "minNotional": "5"}]}
 
-    def observe(self, ts, close):
-        """يسجل الإغلاق اليومي لحساب المتوسط المتحرك (فلتر الاتجاه)."""
+    def observe(self, ts, close, high=None, low=None):
+        """يسجل الإغلاق اليومي (فلتر الاتجاه) وشموع الساعة (الفارق المتكيف)."""
+        hour = int(ts // 3600)
+        hi, lo = (high if high is not None else close), (low if low is not None else close)
+        if hour != self.cur_hour:
+            if self.cur_hour is not None:
+                self.hourly.append(self.hbar)
+                if len(self.hourly) > 600:
+                    del self.hourly[:100]
+            self.cur_hour, self.hbar = hour, [hi, lo, close]
+        else:
+            b = self.hbar
+            b[0], b[1], b[2] = max(b[0], hi), min(b[1], lo), close
         day = int(ts // 86400)
         if day != self.cur_day:
             if self.cur_day is not None:
@@ -127,6 +139,9 @@ class FeedClient:
         self.last_close = close
 
     def get_klines(self, symbol, interval, limit):
+        if interval == "1h":
+            bars = self.hourly[-(limit - 1):] + [self.hbar]
+            return [[0, 0, f"{h:.4f}", f"{l:.4f}", f"{c:.4f}"] for h, l, c in bars]
         rows = [[0, 0, 0, 0, f"{c:.4f}"] for c in self.daily[-(limit - 1):]]
         return rows + [[0, 0, 0, 0, f"{self.last_close:.4f}"]]  # الأخيرة = يوم غير مكتمل
 
@@ -154,8 +169,8 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
     S = make_settings(cfg.get("settings", {}))
     feed = FeedClient(0.01)
     feed.lot = cfg.get("lot", "0.00001" if cfg.get("symbol", "").startswith("BTC") else "0.001")
-    for ts, o, h, l, c in warmup:  # بيانات ما قبل البداية لحساب المتوسط
-        feed.observe(ts, c)
+    for ts, o, h, l, c in warmup:  # بيانات ما قبل البداية لحساب المتوسطات
+        feed.observe(ts, c, h, l)
     start_cap = float(S.ACTIVE_CAPITAL) + float(S.RESERVE_CAPITAL)
     paper = {"quote": str(start_cap), "base": "0"}
     tmp = tempfile.mkdtemp()
@@ -173,7 +188,7 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
     n = 0
 
     for ts, o, h, l, c in candles:
-        feed.observe(ts, c)
+        feed.observe(ts, c, h, l)
         path = (l, h, c) if c >= o else (h, l, c)
         if not started:
             clock.now = ts

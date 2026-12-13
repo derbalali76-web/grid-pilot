@@ -99,5 +99,54 @@
    "TREND_MA_DAYS": 20,
    "CRASH_GUARD": true
   }
+ },
+ "S": {
+  "title": "فارق متكيف (×0.5) دون حماية",
+  "settings": {
+   "ADAPTIVE_STEP": true,
+   "ATR_MULT": 0.5
+  }
+ },
+ "T": {
+  "title": "فارق متكيف (×0.3) + حماية بالعقود",
+  "settings": {
+   "ADAPTIVE_STEP": true,
+   "ATR_MULT": 0.3,
+   "HEDGE_ENABLED": true
+  }
+ },
+ "U": {
+  "title": "متكيف (×0.3) + طبقات متدرجة 8% + حماية",
+  "settings": {
+   "ADAPTIVE_STEP": true,
+   "ATR_MULT": 0.3,
+   "GRID_TIER_GROWTH": 1.08,
+   "HEDGE_ENABLED": true
+  }
+ },
+ "V": {
+  "title": "متكيف (×0.2) + متدرجة 8% + حماية",
+  "settings": {
+   "ADAPTIVE_STEP": true,
+   "ATR_MULT": 0.2,
+   "GRID_TIER_GROWTH": 1.08,
+   "HEDGE_ENABLED": true
+  }
+ },
+ "W": {
+  "title": "متكيف (×0.5) + متدرجة 8% + حماية",
+  "settings": {
+   "ADAPTIVE_STEP": true,
+   "ATR_MULT": 0.5,
+   "GRID_TIER_GROWTH": 1.08,
+   "HEDGE_ENABLED": true
+  }
+ },
+ "X": {
+  "title": "ثابت 0.20% + متدرجة 8% + حماية",
+  "settings": {
+   "GRID_TIER_GROWTH": 1.08,
+   "HEDGE_ENABLED": true
+  }
  }
 }

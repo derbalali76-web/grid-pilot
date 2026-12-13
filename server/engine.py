@@ -173,6 +173,10 @@ class LiveExchange:
         k = self.client.get_klines(symbol=self.symbol, interval="1d", limit=n + 1)
         return [D(x[4]) for x in k[:-1]]  # الشمعة الأخيرة لم تكتمل
 
+    def hourly_candles(self, n):
+        k = self.client.get_klines(symbol=self.symbol, interval="1h", limit=n + 1)
+        return [(D(x[2]), D(x[3]), D(x[4])) for x in k[:-1]]  # (high, low, close)
+
     def balances(self, f):
         b = self.client.get_asset_balance(asset=f.base) or {}
         q = self.client.get_asset_balance(asset=f.quote) or {}
@@ -299,6 +303,10 @@ class PaperExchange:
     def daily_closes(self, n):
         k = self.client.get_klines(symbol=self.symbol, interval="1d", limit=n + 1)
         return [D(x[4]) for x in k[:-1]]
+
+    def hourly_candles(self, n):
+        k = self.client.get_klines(symbol=self.symbol, interval="1h", limit=n + 1)
+        return [(D(x[2]), D(x[3]), D(x[4])) for x in k[:-1]]
 
     def balances(self, f):
         return (self._g("base") + self._g("base_locked"),
@@ -481,6 +489,9 @@ class Engine:
         self.hedge_on = st.get("hedge_on", False)
         self.hedge_trigger = D(st["hedge_trigger"]) if st.get("hedge_trigger") else None
         self.hedge = None
+        self.dyn_step = D(st["dyn_step"]) if st.get("dyn_step") else None
+        self.regime = st.get("regime", {})
+        self.regime_checked_at = 0.0
         self.trend_checked_at = 0.0
         self.price_window = deque()
 
@@ -505,6 +516,7 @@ class Engine:
             "crash_until": self.crash_until, "buys_blocked": self.buys_blocked,
             "stop_exits": self.stop_exits, "stop_loss_total": str(self.stop_loss_total),
             "hedge": self.hedge_state, "hedge_on": self.hedge_on,
+            "dyn_step": None if self.dyn_step is None else str(self.dyn_step), "regime": self.regime,
             "hedge_trigger": None if self.hedge_trigger is None else str(self.hedge_trigger),
             "saved_at": time.time(),
         }
@@ -527,7 +539,47 @@ class Engine:
 
     # ---------------- مساعدات ----------------
     def step_pct(self, kind):
+        if kind == "GRID" and getattr(self.s, "ADAPTIVE_STEP", False) and self.dyn_step is not None:
+            return self.dyn_step
         return D(self.s.GRID_STEP_PERCENT if kind == "GRID" else self.s.BOTTOM_STEP_PERCENT) / HUNDRED
+
+    def layer_gap(self, depth):
+        """المسافة إلى الطبقة رقم depth تحت السابقة: كثيفة قرب السعر ومتباعدة كلما نزلنا."""
+        g = D(getattr(self.s, "GRID_TIER_GROWTH", 1) or 1)
+        return self.step_pct("GRID") * (g ** max(0, depth - 1))
+
+    def update_regime(self):
+        """يقيس حالة السوق كل ساعة: ATR (قوة التذبذب) + Efficiency Ratio (عرضي أم اتجاه)."""
+        if not getattr(self.s, "ADAPTIVE_STEP", False):
+            self.dyn_step = None
+            return
+        now = time.time()
+        if self.dyn_step is not None and now - self.regime_checked_at < 3600:
+            return
+        self.regime_checked_at = now
+        n = int(self.s.ATR_HOURS)
+        try:
+            k = self.ex.hourly_candles(n)
+        except Exception as e:
+            log.warning("Regime data error: %s", e)
+            return
+        if len(k) < max(3, n // 2):
+            return
+        atr = sum(((h - l) / c for h, l, c in k), ZERO) / D(len(k))
+        closes = [c for _, _, c in k]
+        path = sum((abs(closes[i] - closes[i - 1]) for i in range(1, len(closes))), ZERO)
+        er = abs(closes[-1] - closes[0]) / path if path > 0 else ZERO
+        lo, hi = D(self.s.STEP_MIN_PERCENT) / HUNDRED, D(self.s.STEP_MAX_PERCENT) / HUNDRED
+        step = min(hi, max(lo, atr * D(self.s.ATR_MULT)))
+        trend_down = er >= D(self.s.ER_TREND_THRESHOLD) and closes[-1] < closes[0]
+        if trend_down:
+            step = hi  # هبوط باتجاه واضح → أقصى تباعد
+        prev = self.dyn_step
+        self.dyn_step = step
+        self.regime = {"atr_pct": float(atr * 100), "er": float(er), "step_pct": float(step * 100),
+                       "state": "trend_down" if trend_down else ("calm" if step <= lo else "active")}
+        if prev is not None and abs(step - prev) / prev > D("0.5"):
+            log.info("Adaptive step %.3f%% → %.3f%% (ATR %.2f%%, ER %.2f)", prev * 100, step * 100, atr * 100, er)
 
     def order_value(self, kind="GRID"):
         if kind == "GRID":
@@ -755,9 +807,12 @@ class Engine:
     # ---------------- بناء الشبكة ----------------
     def init_grid(self):
         bid = self.bid
-        step, ov = self.step_pct("GRID"), self.order_value("GRID")
+        self.update_regime()
+        ov = self.order_value("GRID")
+        level = bid
         for i in range(1, int(self.s.GRID_LAYERS) + 1):
-            price = floor_step(bid * (ONE - step) ** i, self.f.tick)
+            level = level * (ONE - self.layer_gap(i))
+            price = floor_step(level, self.f.tick)
             t = self.new_trade("GRID", price, ov)
             self.place_buy(t)
             time.sleep(0.05)
@@ -777,7 +832,8 @@ class Engine:
         step = self.step_pct("GRID")
         while len(slots) < target:
             lowest = min((t.buy_price for t in slots if not t.stuck), default=self.bid)
-            t = self.new_trade("GRID", floor_step(lowest * (ONE - step), self.f.tick), self.order_value())
+            gap = self.layer_gap(len(slots) + 1)
+            t = self.new_trade("GRID", floor_step(lowest * (ONE - gap), self.f.tick), self.order_value())
             self.place_buy(t)
             slots.append(t)
         while len(slots) > target:
@@ -1039,7 +1095,8 @@ class Engine:
             ov, step = self.order_value("GRID"), self.step_pct("GRID")
             while self.compound_pending >= ov:
                 lowest = min((t.buy_price for t in self.slots("GRID", False)), default=self.bid)
-                t = self.new_trade("GRID", floor_step(lowest * (ONE - step), self.f.tick), ov)
+                gap = self.layer_gap(len(self.slots("GRID")) + 1)
+                t = self.new_trade("GRID", floor_step(lowest * (ONE - gap), self.f.tick), ov)
                 self.place_buy(t)
                 self.extra_layers += 1
                 self.compound_pending -= ov
@@ -1134,6 +1191,7 @@ class Engine:
             return
         self.check_fee()
         self.sync_orders()
+        self.update_regime()
         self.manage_hedge(mid)
         self.update_guards(mid)
         self.classify_stuck(mid)
@@ -1201,6 +1259,8 @@ class Engine:
             "start_equity": float(self.start_equity or 0),
             "base_balance": float(base), "quote_balance": float(quote),
             "base_ratio": float(base_val / equity * HUNDRED) if equity > 0 else 0.0,
+            "regime": {**self.regime, "adaptive": bool(getattr(self.s, "ADAPTIVE_STEP", False)),
+                       "step_now": float(self.step_pct("GRID") * 100)},
             "hedge": {"enabled": bool(getattr(self.s, "HEDGE_ENABLED", False)), "on": self.hedge_on,
                       "qty": float(self.hedge.qty) if self.hedge else 0.0,
                       "pnl": float(self.hedge_pnl(mid)) if self.hedge_state else 0.0,
