@@ -109,11 +109,12 @@ class FeedClient:
         self.tick = tick
         self.price = 0.0
         self.daily, self.cur_day, self.last_close = [], None, 0.0
+        self.lot = "0.001"
 
     def get_symbol_info(self, symbol):
         return {"baseAsset": "SOL", "quoteAsset": "USD", "orderTypes": ["LIMIT", "LIMIT_MAKER"],
                 "filters": [{"filterType": "PRICE_FILTER", "tickSize": "0.01"},
-                            {"filterType": "LOT_SIZE", "stepSize": "0.001", "minQty": "0.001"},
+                            {"filterType": "LOT_SIZE", "stepSize": self.lot, "minQty": self.lot},
                             {"filterType": "NOTIONAL", "minNotional": "5"}]}
 
     def observe(self, ts, close):
@@ -152,6 +153,7 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
     E.time = clock  # ساعة المحاكاة داخل المحرك
     S = make_settings(cfg.get("settings", {}))
     feed = FeedClient(0.01)
+    feed.lot = cfg.get("lot", "0.00001" if cfg.get("symbol", "").startswith("BTC") else "0.001")
     for ts, o, h, l, c in warmup:  # بيانات ما قبل البداية لحساب المتوسط
         feed.observe(ts, c)
     start_cap = float(S.ACTIVE_CAPITAL) + float(S.RESERVE_CAPITAL)
@@ -241,7 +243,7 @@ def main():
     a = ap.parse_args()
 
     cfgs = json.load(open(a.configs, encoding="utf-8"))
-    cfg = cfgs[a.config]
+    cfg = dict(cfgs[a.config], symbol=a.symbol)
     warmup = ()
     if a.csv:
         candles = load_csv(a.csv)
