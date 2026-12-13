@@ -11,7 +11,7 @@ apt-get install -y -qq python3 python3-venv python3-pip unzip >/dev/null
 echo "==> [2/6] إنشاء مستخدم gridbot ومجلد البوت..."
 id gridbot >/dev/null 2>&1 || useradd -m -s /bin/bash gridbot
 mkdir -p $DEST/server
-cp -rn "$SRC"/. $DEST/server/ 2>/dev/null || cp -r "$SRC"/. $DEST/server/
+cp -r "$SRC"/. $DEST/server/
 
 echo "==> [3/6] مفتاح Firebase..."
 for k in "$SRC/firebase-key.json" /root/firebase-key.json; do
