@@ -823,9 +823,11 @@ class Engine:
         filled = sum(1 for t in self.trades if t.kind == "GRID" and t.qty > 0 and not t.fragment)
         level, moved = self.bid, 0
         for i, t in enumerate(slots, start=filled + 1):
-            level = level * (ONE - self.layer_gap(i - filled))
+            gap = self.layer_gap(i - filled)
+            level = level * (ONE - gap)
             new_price = floor_step(level, self.f.tick)
-            if abs(new_price - t.buy_price) <= self.f.tick * 2:
+            # لا نحرك الأمر إلا إذا ابتعد عن مكانه الصحيح بأكثر من نصف فجوته (تقليل الإلغاءات)
+            if abs(new_price - t.buy_price) <= max(self.f.tick * 2, new_price * gap / 2):
                 continue
             if t.status == BUY_OPEN and self._cancel(t) == "FILLED":
                 continue
@@ -1053,6 +1055,15 @@ class Engine:
     # ---------------- التتبع الصاعد ----------------
     def trail(self, kind):
         step = self.step_pct(kind)
+        if kind == "GRID" and D(getattr(self.s, "GRID_TIER_GROWTH", 1) or 1) > ONE:
+            # الشبكة المتدرجة: نلاحق السعر بإعادة رسم السلّم من القمة الجديدة حتى يبقى شكله (كثيف قرباً، متباعد بعيداً)
+            slots = self.slots("GRID", include_stuck=False)
+            if not slots:
+                return
+            top = max(t.buy_price for t in slots)
+            if self.bid >= top * (ONE + step) ** 2:
+                self.respace_buys()
+            return
         for _ in range(10):
             slots = self.slots(kind, include_stuck=False)
             if not slots:
