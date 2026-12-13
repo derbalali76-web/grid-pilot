@@ -1,0 +1,33 @@
+name: Backtest funding arbitrage
+
+on:
+  workflow_dispatch:
+    inputs:
+      symbols: { description: "Symbols", default: "SOLUSDT,BTCUSDT,ETHUSDT" }
+      start: { description: "Start month", default: "2025-01" }
+      end: { description: "End month", default: "2026-11" }
+  push:
+    branches: [main]
+    paths: ["backtest/funding_arb.py"]
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Run
+        run: |
+          python backtest/funding_arb.py --symbols ${{ inputs.symbols || 'SOLUSDT,BTCUSDT,ETHUSDT' }} \
+            --start ${{ inputs.start || '2025-01' }} --end ${{ inputs.end || '2026-11' }}
+      - name: Commit results
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add backtest/results/funding_arb.json
+          git commit -m "Funding arbitrage backtest results" || echo "nothing to commit"
+          git pull --rebase -q && git push
