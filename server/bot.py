@@ -60,6 +60,14 @@ EDITABLE = {
     "CANCEL_BUYS_ON_FEE_CHANGE": (bool, None, None),
     "NOTIFY_EACH_CYCLE": (bool, None, None),
     "CYCLE_SUMMARY_MINUTES": (int, 0, 1440),
+    "TREND_FILTER": (bool, None, None),
+    "TREND_MA_DAYS": (int, 5, 200),
+    "TREND_BAND_PERCENT": (float, 0, 10),
+    "CRASH_GUARD": (bool, None, None),
+    "CRASH_DROP_PERCENT": (float, 0.5, 30),
+    "CRASH_WINDOW_MIN": (int, 1, 240),
+    "CRASH_PAUSE_MIN": (int, 5, 1440),
+    "STUCK_STOP_LOSS_PERCENT": (float, 0, 90),
 }
 
 

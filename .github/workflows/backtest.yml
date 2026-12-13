@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        config: [A, B, C, D, E, F]
+        config: [G, H, I, J, K, L]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

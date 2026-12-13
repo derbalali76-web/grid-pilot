@@ -53,6 +53,16 @@ OFFSET_MIN_APPLY = 1.0            # أقل رصيد في الصندوق ($) قب
 # الاستثمار التراكمي
 COMPOUND_SIZE_MIN = 10.0          # في وضع SIZE: أقل ربح متراكم ($) قبل تكبير قيمة الصفقة
 
+# الحمايات (انظر نتائج الاختبار التاريخي في backtest/results)
+TREND_FILTER = False              # إيقاف الشراء حين يكون السعر تحت متوسط TREND_MA_DAYS يوماً
+TREND_MA_DAYS = 50
+TREND_BAND_PERCENT = 1.0          # هامش لتجنب التذبذب حول المتوسط
+CRASH_GUARD = False               # إيقاف الشراء مؤقتاً بعد هبوط حاد
+CRASH_DROP_PERCENT = 3.0          # نسبة الهبوط...
+CRASH_WINDOW_MIN = 15             # ...خلال هذه الدقائق
+CRASH_PAUSE_MIN = 60              # مدة الإيقاف بالدقائق
+STUCK_STOP_LOSS_PERCENT = 0       # بيع الصفقة العالقة إذا تجاوزت خسارتها هذه النسبة (0 = معطّل)
+
 # التنفيذ
 MAX_REPRICE_ATTEMPTS = 6          # محاولات إعادة تسعير أمر LIMIT_MAKER المرفوض (بفارق Tick)
 POLL_INTERVAL_SEC = 3             # الفاصل الزمني بين دورات المتابعة (بالثواني)

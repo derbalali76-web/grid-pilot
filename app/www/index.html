@@ -366,9 +366,21 @@ function renderDash() {
       <div class="shield">${I.shield}</div>
       <div><b>درع الرسوم: ${s.fee.frozen ? "الشراء مجمّد" : "سليم"}</b><div class="muted">عمولة Maker: <span class="num">${feePct}</span></div></div>
     </div>
+    ${guardsHtml(s.guards)}
     ${s.last_error ? `<div class="muted" style="margin-top:10px;color:var(--red)">آخر خطأ: <span class="num">${esc(s.last_error)}</span></div>` : ""}
   </div>`;
   el.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => onControl(b.dataset.cmd));
+}
+
+function guardsHtml(g) {
+  if (!g) return "";
+  const items = [];
+  if (g.trend_on) items.push(g.trend_bearish ? `<b class="neg">الاتجاه هابط</b> (تحت متوسط <span class="num">${nf(g.trend_ma)}</span>)` : `الاتجاه سليم${g.trend_ma ? ` (المتوسط <span class="num">${nf(g.trend_ma)}</span>)` : ""}`);
+  if (g.crash_on) items.push(Date.now() / 1000 < g.crash_until ? `<b class="neg">قاطع الانهيار مفعّل</b> حتى <span class="num">${new Date(g.crash_until * 1000).toLocaleTimeString("ar-DZ", {hour: "2-digit", minute: "2-digit"})}</span>` : "قاطع الانهيار جاهز");
+  if (g.stop_pct > 0) items.push(`وقف خسارة ${g.stop_pct}% • نُفّذ ${g.stop_exits} مرة (${usd(-g.stop_loss_total)})`);
+  if (!items.length) return `<div class="muted" style="margin-top:10px">الحمايات معطّلة — فعّلها من الإعدادات.</div>`;
+  return `<div class="fee ${g.buys_blocked ? "bad" : ""}" style="margin-top:12px"><div class="shield">${I.shield}</div>
+    <div><b>الحمايات: ${g.buys_blocked ? "الشراء متوقف مؤقتاً" : "تعمل"}</b><div class="muted">${items.join(" • ")}</div></div></div>`;
 }
 
 function onControl(cmd) {
@@ -450,7 +462,16 @@ const FIELDS = [
   {g: "الاستثمار التراكمي", items: [
     {k: "COMPOUND_MODE", t: "seg", opts: [["OFF", "إيقاف"], ["LAYERS", "طبقات"], ["SIZE", "حجم"]], label: "الوضع", hint: "طبقات: إضافة طبقة حماية لكل قيمة صفقة من الأرباح. حجم: تكبير قيمة الصفقة تدريجياً."},
   ]},
-  {g: "الحماية والإشعارات", items: [
+  {g: "الحمايات", items: [
+    {k: "TREND_FILTER", t: "bool", label: "فلتر الاتجاه", hint: "يوقف الشراء ويلغي أوامره حين يكون السعر تحت المتوسط المتحرك، فيبقى الكاش محفوظاً في الهبوط الطويل."},
+    {k: "TREND_MA_DAYS", t: "int", step: 5, label: "أيام المتوسط المتحرك"},
+    {k: "CRASH_GUARD", t: "bool", label: "قاطع الانهيار", hint: "يوقف الشراء مؤقتاً بعد هبوط حاد وسريع."},
+    {k: "CRASH_DROP_PERCENT", t: "num", step: 0.5, label: "نسبة الهبوط (%)"},
+    {k: "CRASH_WINDOW_MIN", t: "int", step: 5, label: "خلال (دقيقة)"},
+    {k: "CRASH_PAUSE_MIN", t: "int", step: 15, label: "مدة الإيقاف (دقيقة)"},
+    {k: "STUCK_STOP_LOSS_PERCENT", t: "num", step: 1, label: "وقف خسارة العالقة (%)", hint: "0 = معطّل. يبيع الصفقة العالقة إذا تجاوزت خسارتها هذه النسبة."},
+  ]},
+  {g: "الرسوم والإشعارات", items: [
     {k: "CANCEL_BUYS_ON_FEE_CHANGE", t: "bool", label: "إلغاء أوامر الشراء إذا ظهرت عمولة"},
     {k: "NOTIFY_EACH_CYCLE", t: "bool", label: "إشعار لكل دورة ربح"},
     {k: "CYCLE_SUMMARY_MINUTES", t: "int", step: 15, label: "ملخص الأرباح كل (دقيقة)", hint: "0 لتعطيل الملخص."},
@@ -673,14 +694,16 @@ const Demo = {
     const price = 142.37;
     const settings = {SYMBOL: "SOLFDUSD", ACTIVE_CAPITAL: 6000, RESERVE_CAPITAL: 2000, GRID_LAYERS: 32, GRID_STEP_PERCENT: .2,
       BOTTOM_STEP_PERCENT: .15, STUCK_DISTANCE_PERCENT: 10, COMPOUND_MODE: "LAYERS", BOTTOM_LAYERS: 5, BOTTOM_RESERVE_PERCENT: 25,
-      STUCK_EXIT_PROFIT_PERCENT: .2, OFFSET_MIN_APPLY: 1, COMPOUND_SIZE_MIN: 10, CANCEL_BUYS_ON_FEE_CHANGE: true, NOTIFY_EACH_CYCLE: false, CYCLE_SUMMARY_MINUTES: 60};
+      STUCK_EXIT_PROFIT_PERCENT: .2, OFFSET_MIN_APPLY: 1, COMPOUND_SIZE_MIN: 10, CANCEL_BUYS_ON_FEE_CHANGE: true, NOTIFY_EACH_CYCLE: false, CYCLE_SUMMARY_MINUTES: 60,
+      TREND_FILTER: true, TREND_MA_DAYS: 50, CRASH_GUARD: true, CRASH_DROP_PERCENT: 3, CRASH_WINDOW_MIN: 15, CRASH_PAUSE_MIN: 60, STUCK_STOP_LOSS_PERCENT: 0};
     this.st = {symbol: "SOLFDUSD", mode: "DRY", control: "RUNNING", base_asset: "SOL", quote_asset: "FDUSD", price, bid: price, ask: price + .01,
       realized: p, cycles: 412, grid_cycles: 371, bottom_cycles: 41, bottom_profit_total: 17.6, offset_pool: 2.84, offset_used: 14.8,
       compound_pending: 61, capital_bonus: 0, extra_layers: 1, order_value: 187.5, profit_per_cycle: .375, layers: 33, reserve_in_use: 500,
       open_buys: 19, open_sells: 11, pending: 0, stuck_count: 3, unrealized: -118.4, equity: 8000 + p - 118.4, start_equity: 8000,
       base_balance: 21.63, quote_balance: 4920, base_ratio: 38.5, fee: {maker: 0, frozen: false, checked_at: now / 1000},
       stuck: [{id: 4, buy: 158.92, sell: 159.24, qty: 1.18, offset: 6.1, dist: 11.85}, {id: 5, buy: 158.6, sell: 158.92, qty: 1.18, offset: 0, dist: 11.62}, {id: 6, buy: 158.28, sell: 158.6, qty: 1.18, offset: 0, dist: 11.4}],
-      ladder: {}, history: hist, settings, settings_ack: {version: null, errors: {}}, allow_live_switch: false, last_error: "", server_time_ms: now};
+      ladder: {}, history: hist, settings,
+      guards: {trend_on: true, trend_bearish: false, trend_ma: 138.4, crash_on: true, crash_until: 0, buys_blocked: false, stop_pct: 0, stop_exits: 0, stop_loss_total: 0}, settings_ack: {version: null, errors: {}}, allow_live_switch: false, last_error: "", server_time_ms: now};
     this.ladder();
     const lv = ["info", "success", "warning", "danger", "success"];
     S.events = [["success", "ملخص 60 دقيقة", "14 دورة • +5.25$ • الإجمالي " + nf(p) + "$"], ["warning", "صفقة عالقة", "#6 هدفها 158.60 أعلى من السعر بـ 10.1%"],

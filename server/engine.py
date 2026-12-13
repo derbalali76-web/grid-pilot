@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import time
+from collections import deque
 from dataclasses import dataclass, asdict, fields
 from decimal import Decimal, ROUND_DOWN, ROUND_UP, getcontext
 
@@ -168,6 +169,10 @@ class LiveExchange:
             return D(r[0]["makerCommission"])
         return None
 
+    def daily_closes(self, n):
+        k = self.client.get_klines(symbol=self.symbol, interval="1d", limit=n + 1)
+        return [D(x[4]) for x in k[:-1]]  # الشمعة الأخيرة لم تكتمل
+
     def balances(self, f):
         b = self.client.get_asset_balance(asset=f.base) or {}
         q = self.client.get_asset_balance(asset=f.quote) or {}
@@ -291,6 +296,10 @@ class PaperExchange:
                 log.warning("Fee check failed in dry-run: %s", e)
         return None  # غير معروفة (لا توجد مفاتيح API)
 
+    def daily_closes(self, n):
+        k = self.client.get_klines(symbol=self.symbol, interval="1d", limit=n + 1)
+        return [D(x[4]) for x in k[:-1]]
+
     def balances(self, f):
         return (self._g("base") + self._g("base_locked"),
                 self._g("quote") + self._g("quote_locked"))
@@ -318,6 +327,7 @@ class Trade:
     offset: Decimal = ZERO        # ما خُصم من التكلفة عبر صندوق التخفيض
     winding: bool = False         # طبقة قاع في طور الإغلاق (لا يُعاد شراؤها)
     fragment: bool = False        # جزء منفذ جزئياً (يُغلق بعد البيع)
+    stopping: bool = False        # خروج بوقف الخسارة (يُباع بسعر السوق كـ Maker)
     opened_at: float = 0.0
 
     def to_dict(self):
@@ -385,6 +395,15 @@ class Engine:
         self.history = st.get("history", [])
         self.paper = st.get("paper", {})
         self.stuck_alerted = set(st.get("stuck_alerted", []))
+        # الحمايات
+        self.trend_bearish = st.get("trend_bearish", False)
+        self.trend_ma = D(st["trend_ma"]) if st.get("trend_ma") else None
+        self.crash_until = st.get("crash_until", 0.0)
+        self.buys_blocked = st.get("buys_blocked", False)
+        self.stop_exits = st.get("stop_exits", 0)
+        self.stop_loss_total = D(st.get("stop_loss_total", "0"))
+        self.trend_checked_at = 0.0
+        self.price_window = deque()
 
     def save_state(self):
         st = {
@@ -402,6 +421,10 @@ class Engine:
             "start_equity": None if self.start_equity is None else str(self.start_equity),
             "started_at": self.started_at, "history": self.history[-500:],
             "paper": self.paper, "stuck_alerted": list(self.stuck_alerted),
+            "trend_bearish": self.trend_bearish,
+            "trend_ma": None if self.trend_ma is None else str(self.trend_ma),
+            "crash_until": self.crash_until, "buys_blocked": self.buys_blocked,
+            "stop_exits": self.stop_exits, "stop_loss_total": str(self.stop_loss_total),
             "saved_at": time.time(),
         }
         tmp = self.state_file + ".tmp"
@@ -449,7 +472,7 @@ class Engine:
         return any(t.stuck for t in self.trades)
 
     def can_buy(self):
-        return self.control == RUNNING and not self.fee_frozen
+        return self.control == RUNNING and not self.fee_frozen and not self.buys_blocked
 
     def can_sell(self):
         return self.control in (RUNNING, PAUSED)
@@ -607,7 +630,9 @@ class Engine:
             self.grid_cycles += 1
             self.realized += profit
             self.compound_pending += profit
-            label = "STUCK" if t.stuck else "GRID"
+            label = "STOP" if t.stopping else ("STUCK" if t.stuck else "GRID")
+            if t.stopping and profit < 0:
+                self.stop_loss_total += -profit
         log.info("SELL filled #%s [%s] %s @ %s  profit=%.4f", t.id, label, sold_qty, sell_price, profit)
         if self.s.NOTIFY_EACH_CYCLE:
             self.notify("info", f"دورة ربح {label}", f"#{t.id} ربح {profit:.3f}$ عند {sell_price}", True)
@@ -618,7 +643,12 @@ class Engine:
         if t.qty >= self.f.step:  # تنفيذ جزئي — تبقى الكمية المتبقية
             return
         # اكتملت الدورة
-        was_stuck = t.stuck
+        was_stuck = t.stuck or t.stopping
+        if t.stopping:
+            self.stop_exits += 1
+            self.notify("warning", "وقف خسارة منفّذ",
+                        f"الصفقة #{t.id} أُغلقت عند {sell_price} (الخسارة الإجمالية للوقف {self.stop_loss_total:.2f}$)", True)
+        t.stopping = False
         self.stuck_alerted.discard(t.id)
         if t.fragment or (t.kind == "BOTTOM" and (t.winding or not self.any_stuck())):
             self.trades.remove(t)
@@ -679,6 +709,89 @@ class Engine:
                 continue
             self.trades.remove(low)
             slots.remove(low)
+
+    # ---------------- الحمايات ----------------
+    def update_guards(self, mid):
+        """فلتر الاتجاه + قاطع الانهيار: يجمّدان الشراء الجديد ويلغيان أوامر الشراء المفتوحة."""
+        now = time.time()
+        s = self.s
+        # 1) فلتر الاتجاه: السعر تحت متوسط N يوماً → لا شراء
+        if getattr(s, "TREND_FILTER", False):
+            n = int(s.TREND_MA_DAYS)
+            if self.trend_ma is None or now - self.trend_checked_at >= 3600:
+                self.trend_checked_at = now
+                try:
+                    closes = self.ex.daily_closes(n)
+                    if len(closes) >= n:
+                        self.trend_ma = sum(closes[-n:], ZERO) / D(n)
+                except Exception as e:
+                    log.warning("Trend data error: %s", e)
+            if self.trend_ma:
+                band = D(s.TREND_BAND_PERCENT) / HUNDRED
+                if not self.trend_bearish and mid < self.trend_ma * (ONE - band):
+                    self.trend_bearish = True
+                    self.notify("warning", "فلتر الاتجاه: إيقاف الشراء",
+                                f"السعر {mid:.2f} تحت متوسط {n} يوماً ({self.trend_ma:.2f}). الكاش محفوظ حتى يتحسن الاتجاه.", True)
+                elif self.trend_bearish and mid > self.trend_ma * (ONE + band):
+                    self.trend_bearish = False
+                    self.notify("success", "فلتر الاتجاه: استئناف الشراء",
+                                f"السعر {mid:.2f} فوق متوسط {n} يوماً ({self.trend_ma:.2f}).", True)
+        else:
+            self.trend_bearish = False
+        # 2) قاطع الانهيار: هبوط حاد خلال دقائق → إيقاف مؤقت
+        if getattr(s, "CRASH_GUARD", False):
+            w = self.price_window
+            if not w or now - w[-1][0] >= 30:
+                w.append((now, mid))
+            horizon = now - float(s.CRASH_WINDOW_MIN) * 60
+            while w and w[0][0] < horizon:
+                w.popleft()
+            top = max(p for _, p in w)
+            if now >= self.crash_until and mid <= top * (ONE - D(s.CRASH_DROP_PERCENT) / HUNDRED):
+                self.crash_until = now + float(s.CRASH_PAUSE_MIN) * 60
+                w.clear()
+                self.notify("danger", "قاطع الانهيار",
+                            f"هبوط {(ONE - mid / top) * 100:.1f}% خلال {s.CRASH_WINDOW_MIN} دقيقة. الشراء متوقف {s.CRASH_PAUSE_MIN} دقيقة.", True)
+        blocked = self.trend_bearish or now < self.crash_until
+        if blocked and not self.buys_blocked:
+            self.buys_blocked = True
+            for t in list(self.trades):
+                if t.status == BUY_OPEN and t in self.trades:
+                    self._cancel(t)
+        elif not blocked and self.buys_blocked:
+            self.buys_blocked = False
+
+    def check_stop_loss(self, mid):
+        """وقف الخسارة للصفقات العالقة: إذا تجاوزت الخسارة النسبة المحددة تُباع عند أفضل سعر Maker."""
+        pct = D(getattr(self.s, "STUCK_STOP_LOSS_PERCENT", 0) or 0)
+        if pct <= 0 or not self.can_sell():
+            return
+        ask_px = ceil_step(self.ask, self.f.tick)
+        for t in list(self.trades):
+            if t not in self.trades or t.qty <= 0 or t.status not in (SELL_OPEN, SELL_PENDING):
+                continue
+            if t.stopping:  # ملاحقة السعر نزولاً حتى يُباع
+                if t.sell_price > ask_px * (ONE + D("0.001")):
+                    if t.status == SELL_OPEN and self._cancel(t) == "FILLED":
+                        continue
+                    if t in self.trades:
+                        t.sell_price = ask_px
+                        self.place_sell(t)
+                continue
+            if not t.stuck:
+                continue
+            eff = t.cost - t.offset
+            if eff <= 0:
+                continue
+            loss = (eff - t.qty * mid) / eff * HUNDRED
+            if loss >= pct:
+                t.stopping = True
+                log.warning("Stop-loss #%s: loss %.1f%%", t.id, loss)
+                if t.status == SELL_OPEN and self._cancel(t) == "FILLED":
+                    continue
+                if t in self.trades:
+                    t.sell_price = ask_px
+                    self.place_sell(t)
 
     # ---------------- التتبع الصاعد ----------------
     def trail(self, kind):
@@ -870,6 +983,9 @@ class Engine:
             if t not in self.trades:
                 continue
             if t.status == BUY_PENDING and self.can_buy():
+                if t.buy_price >= self.bid:  # طبقة قديمة فوق السعر → تُعاد تحته بدل الشراء بسعر السوق
+                    t.buy_price = self.free_level(t.kind, self.bid)
+                    t.order_value = self.order_value(t.kind)
                 self.place_buy(t)
                 n += 1
             elif t.status == SELL_PENDING and self.can_sell():
@@ -886,13 +1002,16 @@ class Engine:
             return
         self.check_fee()
         self.sync_orders()
+        self.update_guards(mid)
         self.classify_stuck(mid)
+        self.check_stop_loss(mid)
         if self.control == RUNNING:
             if not self.initialized:
                 self.init_grid()
             self.manage_bottom()
-            self.trail("GRID")
-            self.compound()
+            if not self.buys_blocked:
+                self.trail("GRID")
+                self.compound()
         self.apply_offset()
         self.place_pending()
         self._record_history(mid)
@@ -949,6 +1068,14 @@ class Engine:
             "start_equity": float(self.start_equity or 0),
             "base_balance": float(base), "quote_balance": float(quote),
             "base_ratio": float(base_val / equity * HUNDRED) if equity > 0 else 0.0,
+            "guards": {"trend_on": bool(getattr(self.s, "TREND_FILTER", False)),
+                       "trend_bearish": self.trend_bearish,
+                       "trend_ma": None if self.trend_ma is None else float(self.trend_ma),
+                       "crash_on": bool(getattr(self.s, "CRASH_GUARD", False)),
+                       "crash_until": int(self.crash_until),
+                       "buys_blocked": self.buys_blocked,
+                       "stop_pct": float(getattr(self.s, "STUCK_STOP_LOSS_PERCENT", 0) or 0),
+                       "stop_exits": self.stop_exits, "stop_loss_total": float(self.stop_loss_total)},
             "fee": {"maker": None if self.maker_fee is None else float(self.maker_fee),
                     "frozen": self.fee_frozen, "checked_at": int(self.last_fee_check)},
             "stuck": [{"id": t.id, "buy": float(t.buy_price), "sell": float(t.sell_price), "qty": float(t.qty),

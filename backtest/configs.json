@@ -1,8 +1,9 @@
 {
-  "A": {"title": "الإعدادات الحالية: 32 طبقة × 0.20%", "settings": {}},
-  "B": {"title": "فارق أوسع: 32 طبقة × 0.40%", "settings": {"GRID_STEP_PERCENT": 0.40}},
-  "C": {"title": "فارق واسع: 32 طبقة × 0.70%", "settings": {"GRID_STEP_PERCENT": 0.70}},
-  "D": {"title": "طبقات أكثر: 64 طبقة × 0.20%", "settings": {"GRID_LAYERS": 64}},
-  "E": {"title": "عمق كبير: 64 طبقة × 0.40%", "settings": {"GRID_LAYERS": 64, "GRID_STEP_PERCENT": 0.40}},
-  "F": {"title": "الحالية دون استثمار تراكمي", "settings": {"COMPOUND_MODE": "OFF"}}
+  "A": {"title": "المرجع: الإعدادات الحالية 32 × 0.20% دون حمايات", "settings": {}},
+  "G": {"title": "0.20% + فلتر الاتجاه (متوسط 50 يوماً)", "settings": {"TREND_FILTER": true}},
+  "H": {"title": "0.20% + فلتر الاتجاه + قاطع الانهيار", "settings": {"TREND_FILTER": true, "CRASH_GUARD": true}},
+  "I": {"title": "0.20% + كل الحمايات (وقف 20%)", "settings": {"TREND_FILTER": true, "CRASH_GUARD": true, "STUCK_STOP_LOSS_PERCENT": 20}},
+  "J": {"title": "0.70% + فلتر الاتجاه + قاطع الانهيار", "settings": {"GRID_STEP_PERCENT": 0.70, "TREND_FILTER": true, "CRASH_GUARD": true}},
+  "K": {"title": "0.70% + كل الحمايات (وقف 20%)", "settings": {"GRID_STEP_PERCENT": 0.70, "TREND_FILTER": true, "CRASH_GUARD": true, "STUCK_STOP_LOSS_PERCENT": 20}},
+  "L": {"title": "0.70% + فلتر اتجاه سريع (20 يوماً) + قاطع + وقف 15%", "settings": {"GRID_STEP_PERCENT": 0.70, "TREND_FILTER": true, "TREND_MA_DAYS": 20, "CRASH_GUARD": true, "STUCK_STOP_LOSS_PERCENT": 15}}
 }

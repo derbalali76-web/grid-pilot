@@ -108,12 +108,26 @@ class FeedClient:
     def __init__(self, tick):
         self.tick = tick
         self.price = 0.0
+        self.daily, self.cur_day, self.last_close = [], None, 0.0
 
     def get_symbol_info(self, symbol):
         return {"baseAsset": "SOL", "quoteAsset": "USD", "orderTypes": ["LIMIT", "LIMIT_MAKER"],
                 "filters": [{"filterType": "PRICE_FILTER", "tickSize": "0.01"},
                             {"filterType": "LOT_SIZE", "stepSize": "0.001", "minQty": "0.001"},
                             {"filterType": "NOTIONAL", "minNotional": "5"}]}
+
+    def observe(self, ts, close):
+        """يسجل الإغلاق اليومي لحساب المتوسط المتحرك (فلتر الاتجاه)."""
+        day = int(ts // 86400)
+        if day != self.cur_day:
+            if self.cur_day is not None:
+                self.daily.append(self.last_close)
+            self.cur_day = day
+        self.last_close = close
+
+    def get_klines(self, symbol, interval, limit):
+        rows = [[0, 0, 0, 0, f"{c:.4f}"] for c in self.daily[-(limit - 1):]]
+        return rows + [[0, 0, 0, 0, f"{self.last_close:.4f}"]]  # الأخيرة = يوم غير مكتمل
 
     def get_orderbook_ticker(self, symbol):
         p = round(self.price, 2)
@@ -133,11 +147,13 @@ def make_settings(overrides):
 # ----------------------------------------------------------------------
 # التشغيل
 # ----------------------------------------------------------------------
-def run(cfg_name, cfg, candles, label=""):
+def run(cfg_name, cfg, candles, label="", warmup=()):
     clock = SimClock()
     E.time = clock  # ساعة المحاكاة داخل المحرك
     S = make_settings(cfg.get("settings", {}))
     feed = FeedClient(0.01)
+    for ts, o, h, l, c in warmup:  # بيانات ما قبل البداية لحساب المتوسط
+        feed.observe(ts, c)
     start_cap = float(S.ACTIVE_CAPITAL) + float(S.RESERVE_CAPITAL)
     paper = {"quote": str(start_cap), "base": "0"}
     tmp = tempfile.mkdtemp()
@@ -155,6 +171,7 @@ def run(cfg_name, cfg, candles, label=""):
     n = 0
 
     for ts, o, h, l, c in candles:
+        feed.observe(ts, c)
         path = (l, h, c) if c >= o else (h, l, c)
         if not started:
             clock.now = ts
@@ -204,6 +221,7 @@ def run(cfg_name, cfg, candles, label=""):
         "stuck_time_pct": round(stuck_minutes / minutes * 100, 1) if minutes else 0,
         "final_stuck": sum(1 for t in eng.trades if t.stuck),
         "extra_layers": eng.extra_layers,
+        "stop_exits": eng.stop_exits, "stop_loss_total": round(float(eng.stop_loss_total), 2),
         "final_coin_pct": round(float(base) * last_price / eq * 100, 1) if eq else 0,
         "runtime_sec": round(_real_time.time() - t0),
         "series": series,
@@ -218,17 +236,27 @@ def main():
     ap.add_argument("--start", default="2025-01")
     ap.add_argument("--end", default="2026-11")
     ap.add_argument("--csv", help="ملف شموع محلي بدل التحميل")
+    ap.add_argument("--warmup-months", type=int, default=4)
     ap.add_argument("--out", default=os.path.join(HERE, "out"))
     a = ap.parse_args()
 
     cfgs = json.load(open(a.configs, encoding="utf-8"))
     cfg = cfgs[a.config]
+    warmup = ()
     if a.csv:
         candles = load_csv(a.csv)
     else:
         candles = (row for m in months(a.start, a.end) for row in load_month(a.symbol, m))
+        y, mo = map(int, a.start.split("-"))
+        ws = []
+        for _ in range(a.warmup_months):  # أشهر قبل البداية لحساب المتوسط المتحرك
+            mo -= 1
+            if mo == 0:
+                y, mo = y - 1, 12
+            ws.insert(0, f"{y:04d}-{mo:02d}")
+        warmup = (row for m in ws for row in load_month(a.symbol, m))
     print(f"Running config {a.config}: {cfg.get('title')}", flush=True)
-    res = run(a.config, cfg, candles)
+    res = run(a.config, cfg, candles, warmup=warmup)
     res.update({"symbol": a.symbol, "period": f"{a.start} → {a.end}" if not a.csv else a.csv})
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, f"result_{a.config}.json"), "w", encoding="utf-8") as fh:
