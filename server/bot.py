@@ -68,6 +68,9 @@ EDITABLE = {
     "CRASH_WINDOW_MIN": (int, 1, 240),
     "CRASH_PAUSE_MIN": (int, 5, 1440),
     "STUCK_STOP_LOSS_PERCENT": (float, 0, 90),
+    "HEDGE_ENABLED": (bool, None, None),
+    "HEDGE_TRIGGER_PERCENT": (float, 0.5, 50),
+    "HEDGE_RELEASE_PERCENT": (float, 0.1, 50),
 }
 
 

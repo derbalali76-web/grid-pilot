@@ -195,7 +195,7 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
         if ts - last_sample >= 3600:
             last_sample = ts
             base, quote = ex.balances(eng.f)
-            eq = float(quote) + float(base) * c
+            eq = float(quote) + float(base) * c + float(eng.hedge_pnl(E.D(c)))
             peak = max(peak, eq)
             max_dd = max(max_dd, (peak - eq) / peak * 100 if peak else 0)
             series.append([int(ts), round(eq, 2), round(float(eng.realized + eng.offset_pool), 2),
@@ -206,7 +206,8 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
 
     base, quote = ex.balances(eng.f)
     last_price = c
-    eq = float(quote) + float(base) * last_price
+    hedge_pnl = float(eng.hedge_pnl(E.D(last_price)))
+    eq = float(quote) + float(base) * last_price + hedge_pnl
     days = minutes / 1440
     bh = start_cap * last_price / first_price
     return {
@@ -223,6 +224,8 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
         "stuck_time_pct": round(stuck_minutes / minutes * 100, 1) if minutes else 0,
         "final_stuck": sum(1 for t in eng.trades if t.stuck),
         "extra_layers": eng.extra_layers,
+        "hedge_pnl": round(hedge_pnl, 2), "hedge_opens": eng.hedge_state.get("opens", 0),
+        "hedge_fees": round(float(eng.hedge_state.get("fees", 0)), 2),
         "stop_exits": eng.stop_exits, "stop_loss_total": round(float(eng.stop_loss_total), 2),
         "final_coin_pct": round(float(base) * last_price / eq * 100, 1) if eq else 0,
         "runtime_sec": round(_real_time.time() - t0),

@@ -306,6 +306,81 @@ class PaperExchange:
 
 
 # ----------------------------------------------------------------------
+# الحماية بالعقود الدائمة (بيع على المكشوف خارج نطاق الشبكة)
+# ----------------------------------------------------------------------
+class PaperHedge:
+    """عقد بيع افتراضي: للمحاكاة والاختبار التاريخي. الرسوم Taker، والتمويل غير محتسب."""
+
+    def __init__(self, state, fee=D("0.0005")):
+        self.st = state
+        self.fee = fee
+        self.st.setdefault("qty", "0")
+        self.st.setdefault("entry", "0")
+        self.st.setdefault("realized", "0")
+        self.st.setdefault("fees", "0")
+        self.st.setdefault("opens", 0)
+
+    @property
+    def qty(self):
+        return D(self.st["qty"])
+
+    def _fee(self, notional):
+        f = notional * self.fee
+        self.st["fees"] = str(D(self.st["fees"]) + f)
+        self.st["realized"] = str(D(self.st["realized"]) - f)
+
+    def set_short(self, target, price):
+        """يضبط حجم البيع على المكشوف إلى target بسعر price."""
+        q, entry = self.qty, D(self.st["entry"])
+        if target == q:
+            return
+        if target > q:  # زيادة البيع
+            add = target - q
+            entry = (entry * q + price * add) / target if target > 0 else ZERO
+            self._fee(add * price)
+            if q == 0:
+                self.st["opens"] += 1
+        else:  # تقليص/إغلاق
+            red = q - target
+            pnl = (entry - price) * red
+            self.st["realized"] = str(D(self.st["realized"]) + pnl)
+            self._fee(red * price)
+            if target == 0:
+                entry = ZERO
+        self.st["qty"], self.st["entry"] = str(target), str(entry)
+
+    def unrealized(self, price):
+        return (D(self.st["entry"]) - price) * self.qty
+
+    def total_pnl(self, price):
+        return D(self.st["realized"]) + self.unrealized(price)
+
+
+class LiveHedge(PaperHedge):
+    """عقد بيع حقيقي على Binance USDT-M (وضع One-way). تجريبي: يُختبر بمبالغ صغيرة أولاً."""
+
+    def __init__(self, state, client, symbol, leverage, step):
+        super().__init__(state)
+        self.client, self.symbol, self.step = client, symbol, step
+        try:
+            client.futures_change_leverage(symbol=symbol, leverage=int(leverage))
+        except Exception as e:
+            log.warning("Hedge leverage set failed: %s", e)
+
+    def set_short(self, target, price):
+        target = floor_step(target, self.step)
+        q = self.qty
+        if target == q:
+            return
+        side = "SELL" if target > q else "BUY"
+        amount = abs(target - q)
+        kw = {"reduceOnly": "true"} if side == "BUY" else {}
+        self.client.futures_create_order(symbol=self.symbol, side=side, type="MARKET",
+                                         quantity=fmt(amount, self.step), **kw)
+        super().set_short(target, price)
+
+
+# ----------------------------------------------------------------------
 # الصفقة
 # ----------------------------------------------------------------------
 DEC_FIELDS = ("buy_price", "order_value", "qty", "cost", "sell_price", "offset")
@@ -402,6 +477,10 @@ class Engine:
         self.buys_blocked = st.get("buys_blocked", False)
         self.stop_exits = st.get("stop_exits", 0)
         self.stop_loss_total = D(st.get("stop_loss_total", "0"))
+        self.hedge_state = st.get("hedge", {})
+        self.hedge_on = st.get("hedge_on", False)
+        self.hedge_trigger = D(st["hedge_trigger"]) if st.get("hedge_trigger") else None
+        self.hedge = None
         self.trend_checked_at = 0.0
         self.price_window = deque()
 
@@ -425,6 +504,8 @@ class Engine:
             "trend_ma": None if self.trend_ma is None else str(self.trend_ma),
             "crash_until": self.crash_until, "buys_blocked": self.buys_blocked,
             "stop_exits": self.stop_exits, "stop_loss_total": str(self.stop_loss_total),
+            "hedge": self.hedge_state, "hedge_on": self.hedge_on,
+            "hedge_trigger": None if self.hedge_trigger is None else str(self.hedge_trigger),
             "saved_at": time.time(),
         }
         tmp = self.state_file + ".tmp"
@@ -752,7 +833,7 @@ class Engine:
                 w.clear()
                 self.notify("danger", "قاطع الانهيار",
                             f"هبوط {(ONE - mid / top) * 100:.1f}% خلال {s.CRASH_WINDOW_MIN} دقيقة. الشراء متوقف {s.CRASH_PAUSE_MIN} دقيقة.", True)
-        blocked = self.trend_bearish or now < self.crash_until
+        blocked = self.trend_bearish or now < self.crash_until or self.hedge_on
         if blocked and not self.buys_blocked:
             self.buys_blocked = True
             for t in list(self.trades):
@@ -760,6 +841,57 @@ class Engine:
                     self._cancel(t)
         elif not blocked and self.buys_blocked:
             self.buys_blocked = False
+
+    def _get_hedge(self):
+        if self.hedge is None:
+            if self.ex.paper:
+                self.hedge = PaperHedge(self.hedge_state)
+            else:
+                self.hedge = LiveHedge(self.hedge_state, self.ex.client, self.s.HEDGE_SYMBOL,
+                                       self.s.HEDGE_LEVERAGE, D(self.s.HEDGE_QTY_STEP))
+        return self.hedge
+
+    def manage_hedge(self, mid):
+        """الحماية خارج النطاق: إذا كسر السعر أدنى طبقة بنسبة HEDGE_TRIGGER_PERCENT يُفتح بيع
+        على المكشوف بحجم كل العملة المملوكة، ويُغلق عند العودة فوق خط التفعيل بنسبة HEDGE_RELEASE_PERCENT."""
+        if not getattr(self.s, "HEDGE_ENABLED", False) and not self.hedge_on:
+            return
+        h = self._get_hedge()
+        inventory = sum((t.qty for t in self.trades if t.qty > 0), ZERO)
+        if not self.hedge_on:
+            if not getattr(self.s, "HEDGE_ENABLED", False) or inventory <= 0:
+                return
+            slots = [t.buy_price for t in self.trades if t.kind == "GRID" and not t.fragment]
+            if not slots:
+                return
+            trigger = min(slots) * (ONE - D(self.s.HEDGE_TRIGGER_PERCENT) / HUNDRED)
+            if mid < trigger:
+                try:
+                    h.set_short(inventory, mid)
+                except Exception as e:
+                    self.last_error = f"HEDGE open: {e}"
+                    log.error(self.last_error)
+                    return
+                self.hedge_on, self.hedge_trigger = True, trigger
+                self.notify("danger", "تفعيل الحماية بالعقود",
+                            f"السعر {mid:.2f} كسر أسفل الشبكة. بيع على المكشوف {inventory} لتجميد الخسارة.", True)
+            return
+        # الحماية مفعّلة
+        release = self.hedge_trigger * (ONE + D(self.s.HEDGE_RELEASE_PERCENT) / HUNDRED)
+        try:
+            if mid > release or not getattr(self.s, "HEDGE_ENABLED", False):
+                h.set_short(ZERO, mid)
+                self.hedge_on = False
+                self.notify("success", "رفع الحماية",
+                            f"عاد السعر إلى {mid:.2f}. أُغلق العقد (ربح/خسارة الحماية الإجمالية {h.total_pnl(mid):.2f}$).", True)
+            elif inventory > 0 and abs(h.qty - inventory) > inventory * D("0.1"):
+                h.set_short(inventory, mid)  # مطابقة حجم الحماية مع المخزون
+        except Exception as e:
+            self.last_error = f"HEDGE adjust: {e}"
+            log.error(self.last_error)
+
+    def hedge_pnl(self, mid):
+        return self._get_hedge().total_pnl(mid) if (self.hedge or self.hedge_state) else ZERO
 
     def check_stop_loss(self, mid):
         """وقف الخسارة للصفقات العالقة: إذا تجاوزت الخسارة النسبة المحددة تُباع عند أفضل سعر Maker."""
@@ -1002,6 +1134,7 @@ class Engine:
             return
         self.check_fee()
         self.sync_orders()
+        self.manage_hedge(mid)
         self.update_guards(mid)
         self.classify_stuck(mid)
         self.check_stop_loss(mid)
@@ -1068,6 +1201,10 @@ class Engine:
             "start_equity": float(self.start_equity or 0),
             "base_balance": float(base), "quote_balance": float(quote),
             "base_ratio": float(base_val / equity * HUNDRED) if equity > 0 else 0.0,
+            "hedge": {"enabled": bool(getattr(self.s, "HEDGE_ENABLED", False)), "on": self.hedge_on,
+                      "qty": float(self.hedge.qty) if self.hedge else 0.0,
+                      "pnl": float(self.hedge_pnl(mid)) if self.hedge_state else 0.0,
+                      "trigger": None if self.hedge_trigger is None else float(self.hedge_trigger)},
             "guards": {"trend_on": bool(getattr(self.s, "TREND_FILTER", False)),
                        "trend_bearish": self.trend_bearish,
                        "trend_ma": None if self.trend_ma is None else float(self.trend_ma),

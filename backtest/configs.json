@@ -1,9 +1,103 @@
 {
-  "A": {"title": "المرجع: الإعدادات الحالية 32 × 0.20% دون حمايات", "settings": {}},
-  "G": {"title": "0.20% + فلتر الاتجاه (متوسط 50 يوماً)", "settings": {"TREND_FILTER": true}},
-  "H": {"title": "0.20% + فلتر الاتجاه + قاطع الانهيار", "settings": {"TREND_FILTER": true, "CRASH_GUARD": true}},
-  "I": {"title": "0.20% + كل الحمايات (وقف 20%)", "settings": {"TREND_FILTER": true, "CRASH_GUARD": true, "STUCK_STOP_LOSS_PERCENT": 20}},
-  "J": {"title": "0.70% + فلتر الاتجاه + قاطع الانهيار", "settings": {"GRID_STEP_PERCENT": 0.70, "TREND_FILTER": true, "CRASH_GUARD": true}},
-  "K": {"title": "0.70% + كل الحمايات (وقف 20%)", "settings": {"GRID_STEP_PERCENT": 0.70, "TREND_FILTER": true, "CRASH_GUARD": true, "STUCK_STOP_LOSS_PERCENT": 20}},
-  "L": {"title": "0.70% + فلتر اتجاه سريع (20 يوماً) + قاطع + وقف 15%", "settings": {"GRID_STEP_PERCENT": 0.70, "TREND_FILTER": true, "TREND_MA_DAYS": 20, "CRASH_GUARD": true, "STUCK_STOP_LOSS_PERCENT": 15}}
+ "A": {
+  "title": "المرجع: الإعدادات الحالية 32 × 0.20% دون حمايات",
+  "settings": {}
+ },
+ "G": {
+  "title": "0.20% + فلتر الاتجاه (متوسط 50 يوماً)",
+  "settings": {
+   "TREND_FILTER": true
+  }
+ },
+ "H": {
+  "title": "0.20% + فلتر الاتجاه + قاطع الانهيار",
+  "settings": {
+   "TREND_FILTER": true,
+   "CRASH_GUARD": true
+  }
+ },
+ "I": {
+  "title": "0.20% + كل الحمايات (وقف 20%)",
+  "settings": {
+   "TREND_FILTER": true,
+   "CRASH_GUARD": true,
+   "STUCK_STOP_LOSS_PERCENT": 20
+  }
+ },
+ "J": {
+  "title": "0.70% + فلتر الاتجاه + قاطع الانهيار",
+  "settings": {
+   "GRID_STEP_PERCENT": 0.7,
+   "TREND_FILTER": true,
+   "CRASH_GUARD": true
+  }
+ },
+ "K": {
+  "title": "0.70% + كل الحمايات (وقف 20%)",
+  "settings": {
+   "GRID_STEP_PERCENT": 0.7,
+   "TREND_FILTER": true,
+   "CRASH_GUARD": true,
+   "STUCK_STOP_LOSS_PERCENT": 20
+  }
+ },
+ "L": {
+  "title": "0.70% + فلتر اتجاه سريع (20 يوماً) + قاطع + وقف 15%",
+  "settings": {
+   "GRID_STEP_PERCENT": 0.7,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 20,
+   "CRASH_GUARD": true,
+   "STUCK_STOP_LOSS_PERCENT": 15
+  }
+ },
+ "M": {
+  "title": "0.20% + حماية بالعقود (تفعيل 3% / رفع 2%)",
+  "settings": {
+   "HEDGE_ENABLED": true
+  }
+ },
+ "N": {
+  "title": "0.70% + حماية بالعقود (3% / 2%)",
+  "settings": {
+   "GRID_STEP_PERCENT": 0.7,
+   "HEDGE_ENABLED": true
+  }
+ },
+ "O": {
+  "title": "0.70% + حماية بالعقود (6% / 3%)",
+  "settings": {
+   "GRID_STEP_PERCENT": 0.7,
+   "HEDGE_ENABLED": true,
+   "HEDGE_TRIGGER_PERCENT": 6,
+   "HEDGE_RELEASE_PERCENT": 3
+  }
+ },
+ "P": {
+  "title": "0.70% + حماية (1.5% / 1%)",
+  "settings": {
+   "GRID_STEP_PERCENT": 0.7,
+   "HEDGE_ENABLED": true,
+   "HEDGE_TRIGGER_PERCENT": 1.5,
+   "HEDGE_RELEASE_PERCENT": 1
+  }
+ },
+ "Q": {
+  "title": "0.40% + 64 طبقة + حماية (3% / 2%)",
+  "settings": {
+   "GRID_STEP_PERCENT": 0.4,
+   "GRID_LAYERS": 64,
+   "HEDGE_ENABLED": true
+  }
+ },
+ "R": {
+  "title": "0.70% + حماية (3% / 2%) + فلتر اتجاه + قاطع",
+  "settings": {
+   "GRID_STEP_PERCENT": 0.7,
+   "HEDGE_ENABLED": true,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 20,
+   "CRASH_GUARD": true
+  }
+ }
 }

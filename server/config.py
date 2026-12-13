@@ -63,6 +63,14 @@ CRASH_WINDOW_MIN = 15             # ...خلال هذه الدقائق
 CRASH_PAUSE_MIN = 60              # مدة الإيقاف بالدقائق
 STUCK_STOP_LOSS_PERCENT = 0       # بيع الصفقة العالقة إذا تجاوزت خسارتها هذه النسبة (0 = معطّل)
 
+# الحماية بالعقود الدائمة (تجريبي — يتطلب حساب Futures)
+HEDGE_ENABLED = False             # فتح بيع على المكشوف إذا كسر السعر أسفل الشبكة
+HEDGE_TRIGGER_PERCENT = 3.0       # المسافة تحت أدنى طبقة لتفعيل الحماية
+HEDGE_RELEASE_PERCENT = 2.0       # العودة فوق خط التفعيل بهذه النسبة لرفع الحماية
+HEDGE_SYMBOL = "SOLUSDT"          # العقد الدائم المستخدم للحماية
+HEDGE_LEVERAGE = 2
+HEDGE_QTY_STEP = "0.01"
+
 # التنفيذ
 MAX_REPRICE_ATTEMPTS = 6          # محاولات إعادة تسعير أمر LIMIT_MAKER المرفوض (بفارق Tick)
 POLL_INTERVAL_SEC = 3             # الفاصل الزمني بين دورات المتابعة (بالثواني)

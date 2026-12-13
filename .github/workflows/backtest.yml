@@ -6,7 +6,7 @@ on:
       start: { description: "Start month (YYYY-MM)", default: "2025-01" }
       end:   { description: "End month (YYYY-MM)",   default: "2026-11" }
       symbol: { description: "Price source symbol", default: "SOLUSDT" }
-      configs: { description: "Configs JSON list", default: '["G","H","I","J","K","L"]' }
+      configs: { description: "Configs JSON list", default: '["M","N","O","P","Q","R"]' }
   push:
     branches: [main]
     paths: ["backtest/configs.json", "backtest/backtest.py"]
@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        config: ${{ fromJSON(inputs.configs || '["G","H","I","J","K","L"]') }}
+        config: ${{ fromJSON(inputs.configs || '["M","N","O","P","Q","R"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
