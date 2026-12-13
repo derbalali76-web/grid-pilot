@@ -1,0 +1,8 @@
+server/.env
+server/firebase-key.json
+server/state_*.json
+server/control.json
+server/settings_override.json
+server/*.log
+node_modules/
+android/

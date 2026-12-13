@@ -1,0 +1,9 @@
+{
+  "appId": "com.derbal.gridpilot",
+  "appName": "Grid Pilot",
+  "webDir": "www",
+  "android": { "backgroundColor": "#0B0F17" },
+  "plugins": {
+    "PushNotifications": { "presentationOptions": ["badge", "sound", "alert"] }
+  }
+}

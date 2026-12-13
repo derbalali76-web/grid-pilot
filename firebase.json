@@ -1,0 +1,8 @@
+{
+  "firestore": { "rules": "firebase/firestore.rules", "indexes": "firebase/firestore.indexes.json" },
+  "hosting": {
+    "public": "app/www",
+    "ignore": ["firebase.json", "**/.*"],
+    "headers": [{ "source": "sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }]
+  }
+}

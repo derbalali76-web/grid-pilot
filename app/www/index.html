@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="theme-color" content="#0B0F17">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Grid Pilot</title>
+<meta name="claude:search" content="Arabic mobile control panel for a grid scalping trading bot, dark theme with gold accents. Shows realized profit, cycles, stuck trades, offset pool, profit curve, portfolio balance, a visual grid ladder, editable strategy settings and an alerts feed. Runs in demo mode with sample data until connected to Firebase.">
+
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<script src="firebase-config.js"></script>
+<style>
+:root{
+  --bg:#0B0F17; --bg2:#111725; --card:#151C2C; --card2:#1B2336; --line:#26304A;
+  --text:#E9EDF5; --mute:#8A95AD; --dim:#5D6884;
+  --gold:#F0B94B; --gold2:#FFD889; --green:#2ED3A0; --red:#FF5C6E; --blue:#5AA9FF; --violet:#A98BFF;
+  --r:18px; --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);
+  font-family:"Tajawal","IBM Plex Sans Arabic","Segoe UI","Noto Sans Arabic",system-ui,sans-serif;font-size:15px}
+body{min-height:100vh;background:
+  radial-gradient(900px 500px at 110% -10%,rgba(240,185,75,.10),transparent 60%),
+  radial-gradient(700px 400px at -20% 10%,rgba(90,169,255,.08),transparent 60%),var(--bg)}
+.num{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;font-family:"SF Mono","Roboto Mono",ui-monospace,monospace;letter-spacing:-.2px}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+input,select{font:inherit;color:var(--text)}
+.hidden{display:none!important}
+
+/* ---------- Header ---------- */
+header{position:sticky;top:0;z-index:20;padding:calc(12px + var(--safe-t)) 18px 10px;
+  background:linear-gradient(var(--bg) 70%,transparent);display:flex;align-items:center;gap:12px}
+.logo{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,var(--gold),#C98A1C);
+  display:grid;place-items:center;box-shadow:0 6px 20px rgba(240,185,75,.25)}
+.logo svg{width:22px;height:22px}
+.htitle{flex:1;min-width:0}
+.htitle b{display:block;font-size:17px}
+.htitle small{color:var(--mute);font-size:12px;display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim);display:inline-block}
+.dot.on{background:var(--green);box-shadow:0 0 0 4px rgba(46,211,160,.15)}
+.dot.off{background:var(--red)}
+.chip{padding:5px 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.chip.dry{background:rgba(240,185,75,.14);color:var(--gold2);border:1px solid rgba(240,185,75,.3)}
+.chip.live{background:rgba(255,92,110,.14);color:#FF9AA5;border:1px solid rgba(255,92,110,.35)}
+
+main{padding:4px 16px calc(96px + var(--safe-b));max-width:640px;margin:0 auto}
+.demo-banner{margin:0 0 12px;padding:10px 14px;border-radius:14px;font-size:13px;color:var(--gold2);
+  background:rgba(240,185,75,.08);border:1px dashed rgba(240,185,75,.35)}
+
+/* ---------- Cards ---------- */
+.card{background:linear-gradient(180deg,var(--card),var(--bg2));border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:12px}
+.card h3{margin:0 0 12px;font-size:14px;color:var(--mute);font-weight:600;display:flex;justify-content:space-between;align-items:center}
+.hero{position:relative;overflow:hidden;padding:18px}
+.hero:after{content:"";position:absolute;inset:auto -40px -60px auto;width:200px;height:200px;border-radius:50%;
+  background:radial-gradient(circle,rgba(240,185,75,.18),transparent 70%)}
+.hero .lbl{color:var(--mute);font-size:13px}
+.hero .big{font-size:36px;font-weight:800;margin:4px 0 2px;color:var(--gold2)}
+.hero .sub{display:flex;gap:14px;flex-wrap:wrap;color:var(--mute);font-size:13px}
+.hero .sub b{color:var(--text);font-weight:700}
+.state-pill{position:absolute;top:16px;left:16px;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:800;z-index:1}
+.st-RUNNING{background:rgba(46,211,160,.15);color:var(--green)}
+.st-PAUSED{background:rgba(240,185,75,.15);color:var(--gold)}
+.st-STOPPED{background:rgba(255,92,110,.15);color:var(--red)}
+.pos{color:var(--green)}.neg{color:var(--red)}
+
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.kpi .k{color:var(--mute);font-size:12px;display:flex;align-items:center;gap:6px}
+.kpi .v{font-size:20px;font-weight:800;margin-top:4px}
+.kpi .s{color:var(--dim);font-size:11.5px;margin-top:2px}
+.kpi.alert{border-color:rgba(255,92,110,.45);background:linear-gradient(180deg,rgba(255,92,110,.10),var(--card))}
+.ico{width:16px;height:16px;opacity:.85}
+
+.price-row{display:flex;align-items:baseline;justify-content:space-between}
+.price-row .p{font-size:26px;font-weight:800}
+.ba{color:var(--mute);font-size:12px}
+
+.chart{width:100%;height:150px;display:block}
+.ring-wrap{display:flex;align-items:center;gap:16px}
+.ring{width:92px;height:92px;border-radius:50%;flex:none;display:grid;place-items:center;position:relative}
+.ring:after{content:"";position:absolute;inset:12px;border-radius:50%;background:var(--card)}
+.ring span{position:relative;z-index:1;font-weight:800;font-size:16px}
+.legend div{display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0;color:var(--mute)}
+.legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.legend b{color:var(--text)}
+
+/* ---------- Controls ---------- */
+.controls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cbtn{border-radius:14px;padding:12px 6px;font-weight:700;font-size:13.5px;display:flex;flex-direction:column;align-items:center;gap:6px;
+  background:var(--card2);border:1px solid var(--line);transition:.15s}
+.cbtn svg{width:22px;height:22px}
+.cbtn:active{transform:scale(.97)}
+.cbtn.go{color:var(--green)} .cbtn.pa{color:var(--gold)} .cbtn.stp{color:var(--red)}
+.cbtn.active{background:rgba(255,255,255,.06);border-color:currentColor}
+.cbtn:disabled{opacity:.35}
+.fee{display:flex;align-items:center;gap:10px;font-size:13px}
+.fee .shield{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:rgba(46,211,160,.12);color:var(--green)}
+.fee.bad .shield{background:rgba(255,92,110,.15);color:var(--red)}
+
+/* ---------- Grid tab ---------- */
+.ladder{width:100%;display:block}
+.stuck-item{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-top:1px solid var(--line);font-size:13.5px}
+.stuck-item:first-of-type{border-top:0}
+.bar{height:6px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:6px;width:130px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--violet),var(--blue))}
+.tag{font-size:11px;padding:2px 8px;border-radius:6px;background:rgba(255,92,110,.15);color:#FF9AA5}
+.muted{color:var(--mute);font-size:13px}
+
+/* ---------- Settings ---------- */
+.group{margin-bottom:12px}
+.field{padding:12px 0;border-top:1px solid var(--line)}
+.field:first-of-type{border-top:0;padding-top:2px}
+.field label{display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:14px;gap:10px}
+.field .hint{color:var(--dim);font-size:12px;margin-top:4px;line-height:1.5}
+.field .err{color:var(--red);font-size:12px;margin-top:4px}
+.inp{width:128px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:9px 12px;text-align:left;direction:ltr}
+.inp:focus{outline:none;border-color:var(--gold)}
+.seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:3px}
+.seg button{padding:7px 10px;border-radius:9px;font-size:12.5px;color:var(--mute);font-weight:700}
+.seg button.on{background:var(--gold);color:#1A1203}
+.switch{position:relative;width:48px;height:28px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.switch i{position:absolute;inset:0;border-radius:999px;background:var(--line);transition:.2s}
+.switch i:after{content:"";position:absolute;width:22px;height:22px;top:3px;right:3px;border-radius:50%;background:#fff;transition:.2s}
+.switch input:checked+i{background:var(--green)}
+.switch input:checked+i:after{right:23px}
+.calc{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.calc div{flex:1;min-width:120px;background:var(--bg);border-radius:12px;padding:10px;font-size:12px;color:var(--mute)}
+.calc b{display:block;color:var(--gold2);font-size:16px;margin-top:2px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:14px;border-radius:14px;font-weight:800;font-size:15px}
+.btn.primary{background:linear-gradient(135deg,var(--gold),#D99A26);color:#1A1203;box-shadow:0 8px 24px rgba(240,185,75,.25)}
+.btn.ghost{background:var(--card2);border:1px solid var(--line)}
+.btn.danger{background:rgba(255,92,110,.12);border:1px solid rgba(255,92,110,.4);color:#FF9AA5}
+.btn:disabled{opacity:.4}
+.savebar{position:sticky;bottom:calc(84px + var(--safe-b));z-index:5;padding-top:6px}
+
+/* ---------- Alerts ---------- */
+.ev{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.ev:first-of-type{border-top:0}
+.ev .ic{width:34px;height:34px;border-radius:11px;flex:none;display:grid;place-items:center;font-size:16px}
+.ev b{font-size:14px}
+.ev p{margin:3px 0 0;color:var(--mute);font-size:13px;line-height:1.5}
+.ev time{color:var(--dim);font-size:11.5px;white-space:nowrap}
+.lv-info .ic{background:rgba(90,169,255,.13);color:var(--blue)}
+.lv-success .ic{background:rgba(46,211,160,.13);color:var(--green)}
+.lv-warning .ic{background:rgba(240,185,75,.14);color:var(--gold)}
+.lv-danger .ic{background:rgba(255,92,110,.15);color:var(--red)}
+
+/* ---------- Nav ---------- */
+nav{position:fixed;bottom:0;left:0;right:0;z-index:30;padding:8px 12px calc(10px + var(--safe-b));
+  background:rgba(11,15,23,.86);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line)}
+nav .in{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
+nav button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0;color:var(--dim);font-size:11.5px;font-weight:700;position:relative}
+nav button svg{width:23px;height:23px}
+nav button.on{color:var(--gold)}
+nav .badge{position:absolute;top:0;right:calc(50% - 20px);min-width:17px;height:17px;border-radius:9px;background:var(--red);color:#fff;font-size:10px;display:grid;place-items:center;padding:0 4px}
+
+/* ---------- Login / modal / toast ---------- */
+.login{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:24px;max-width:420px;margin:0 auto}
+.login .logo{width:64px;height:64px;border-radius:20px;margin-bottom:18px}
+.login .logo svg{width:36px;height:36px}
+.login h1{margin:0 0 6px;font-size:26px}
+.login p{color:var(--mute);margin:0 0 24px}
+.login .inp{width:100%;text-align:right;direction:ltr;padding:14px;margin-bottom:10px;border-radius:14px}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.modal{width:100%;max-width:520px;background:var(--card);border:1px solid var(--line);border-radius:24px 24px 0 0;padding:22px 18px calc(22px + var(--safe-b));animation:up .22s ease}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.modal h2{margin:0 0 8px;font-size:19px}
+.modal p{color:var(--mute);line-height:1.7;margin:0 0 16px;font-size:14px}
+.modal .row{display:flex;gap:10px;margin-top:12px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + var(--safe-b));z-index:60;background:#20293D;border:1px solid var(--line);
+  padding:12px 16px;border-radius:14px;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.4);max-width:90vw;animation:up .2s}
+.toast.ok{border-color:rgba(46,211,160,.5)} .toast.bad{border-color:rgba(255,92,110,.5)}
+.spinner{width:18px;height:18px;border:2px solid rgba(0,0,0,.2);border-top-color:currentColor;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.skeleton{color:var(--dim);text-align:center;padding:60px 0}
+</style>
+</head>
+<body>
+
+<!-- ================= LOGIN ================= -->
+<section id="login" class="login hidden">
+  <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#1A1203" stroke-width="2.2" stroke-linecap="round"><path d="M3 17l5-5 4 4 8-9"/><path d="M3 21h18M3 7h4M3 12h2"/></svg></div>
+  <h1>Grid Pilot</h1>
+  <p>لوحة التحكم في بوت السكالبينغ الشبكي</p>
+  <input id="email" class="inp" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
+  <input id="pass" class="inp" type="password" placeholder="كلمة المرور" autocomplete="current-password">
+  <button id="loginBtn" class="btn primary">تسجيل الدخول</button>
+  <div id="loginErr" class="err" style="color:var(--red);margin-top:12px;font-size:13px"></div>
+</section>
+
+<!-- ================= APP ================= -->
+<section id="app" class="hidden">
+  <header>
+    <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#1A1203" stroke-width="2.4" stroke-linecap="round"><path d="M3 17l5-5 4 4 8-9"/></svg></div>
+    <div class="htitle">
+      <b id="hSymbol">—</b>
+      <small><span id="hDot" class="dot"></span><span id="hConn">جارٍ الاتصال…</span></small>
+    </div>
+    <span id="hMode" class="chip dry">محاكاة</span>
+  </header>
+
+  <main>
+    <div id="demoBanner" class="demo-banner hidden">وضع العرض التجريبي: بيانات وهمية. أضف إعدادات Firebase في <span class="num">firebase-config.js</span> للربط بالبوت.</div>
+
+    <!-- ---------- Dashboard ---------- -->
+    <div id="tab-dash" class="tab"></div>
+    <!-- ---------- Grid ---------- -->
+    <div id="tab-grid" class="tab hidden"></div>
+    <!-- ---------- Settings ---------- -->
+    <div id="tab-set" class="tab hidden"></div>
+    <!-- ---------- Alerts ---------- -->
+    <div id="tab-alerts" class="tab hidden"></div>
+  </main>
+
+  <nav><div class="in">
+    <button data-tab="dash" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>اللوحة</button>
+    <button data-tab="grid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/><circle cx="17" cy="10" r="2" fill="currentColor"/></svg>الشبكة</button>
+    <button data-tab="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>الإعدادات</button>
+    <button data-tab="alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>التنبيهات<span id="evBadge" class="badge hidden">0</span></button>
+  </div></nav>
+</section>
+
+<div id="modalRoot"></div>
+
+<script type="module">
+/* =====================================================================
+   Grid Pilot — تطبيق التحكم بالبوت (PWA / Capacitor)
+   ===================================================================== */
+const CFG = self.FIREBASE_CONFIG || null;
+const BOT_ID = self.BOT_ID || "main";
+const DEMO = !CFG || !CFG.apiKey || CFG.apiKey.startsWith("YOUR");
+const FB_V = "10.12.2";
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+const S = { status: null, events: [], seenEvents: +(localStorage.getItem("seenEv") || 0), tab: "dash",
+            draft: null, pendingVersion: null, user: null };
+let fb = null; // Firebase handles
+
+/* ---------- formatting ---------- */
+const nf = (v, d = 2) => (v == null || isNaN(v)) ? "—" : Number(v).toLocaleString("en-US", {minimumFractionDigits: d, maximumFractionDigits: d});
+const usd = (v, d = 2) => `<span class="num">${v < 0 ? "-" : ""}$${nf(Math.abs(v), d)}</span>`;
+const pdec = p => p >= 1000 ? 2 : p >= 10 ? 3 : p >= 1 ? 4 : 6;
+const ago = ms => { const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 60) return `قبل ${Math.round(s)} ث`; if (s < 3600) return `قبل ${Math.round(s/60)} د`;
+  if (s < 86400) return `قبل ${Math.round(s/3600)} س`; return `قبل ${Math.round(s/86400)} يوم`; };
+const toMs = ts => ts?.toMillis ? ts.toMillis() : (typeof ts === "number" ? ts : Date.now());
+
+/* ---------- UI helpers ---------- */
+function toast(msg, kind = "") {
+  const t = document.createElement("div"); t.className = `toast ${kind}`; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 3200);
+}
+function modal({title, body, confirm = "تأكيد", danger = false, requireText = null, onOk}) {
+  const root = $("#modalRoot");
+  root.innerHTML = `<div class="modal-bg"><div class="modal">
+    <h2>${title}</h2><p>${body}</p>
+    ${requireText ? `<input id="mInp" class="inp" style="width:100%;text-align:center" placeholder="اكتب ${requireText} للتأكيد">` : ""}
+    <div class="row"><button class="btn ghost" id="mNo">إلغاء</button>
+    <button class="btn ${danger ? "danger" : "primary"}" id="mOk" ${requireText ? "disabled" : ""}>${confirm}</button></div></div></div>`;
+  const close = () => root.innerHTML = "";
+  $(".modal-bg").onclick = e => { if (e.target.classList.contains("modal-bg")) close(); };
+  $("#mNo").onclick = close;
+  if (requireText) $("#mInp").oninput = e => $("#mOk").disabled = e.target.value.trim().toUpperCase() !== requireText;
+  $("#mOk").onclick = () => { close(); onOk(); };
+}
+const I = {
+  coin: `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4"/></svg>`,
+  cyc: `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg>`,
+  lock: `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>`,
+  pool: `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>`,
+  layers: `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg>`,
+  wallet: `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M16 13h2M3 10h18"/></svg>`,
+  play: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l12-7z"/></svg>`,
+  pause: `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>`,
+  stop: `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>`,
+  shield: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>`,
+};
+
+/* =====================================================================
+   RENDER — Dashboard
+   ===================================================================== */
+function renderHeader() {
+  const s = S.status;
+  if (!s) return;
+  $("#hSymbol").textContent = s.symbol;
+  const age = Date.now() - (s.server_time_ms || 0);
+  const online = age < 60000;
+  $("#hDot").className = "dot " + (online ? "on" : "off");
+  $("#hConn").textContent = online ? `متصل • ${ago(s.server_time_ms)}` : `البوت غير متصل • آخر تحديث ${ago(s.server_time_ms)}`;
+  const live = s.mode === "LIVE";
+  $("#hMode").className = "chip " + (live ? "live" : "dry");
+  $("#hMode").textContent = live ? "تداول حقيقي" : "محاكاة";
+}
+
+function profitChart(hist) {
+  if (!hist || hist.length < 2) return `<div class="muted" style="text-align:center;padding:40px 0">سيظهر منحنى الأرباح بعد أول نقاط تاريخية</div>`;
+  const W = 600, H = 150, P = 6;
+  const xs = hist.map(h => h[0]), ys = hist.map(h => h[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(0, ...ys), y1 = Math.max(...ys, y0 + 1e-9);
+  const X = x => P + (W - 2*P) * (x - x0) / ((x1 - x0) || 1);   // الزمن من اليسار لليمين كالمنصات
+  const Y = y => H - P - (H - 2*P) * (y - y0) / ((y1 - y0) || 1);
+  const pts = hist.map(h => `${X(h[0]).toFixed(1)},${Y(h[1]).toFixed(1)}`).join(" ");
+  const last = hist[hist.length - 1];
+  return `<svg class="chart" dir="ltr" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <defs><linearGradient id="g1" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#F0B94B" stop-opacity=".35"/><stop offset="1" stop-color="#F0B94B" stop-opacity="0"/></linearGradient></defs>
+    <polygon points="${X(x0)},${H-P} ${pts} ${X(x1)},${H-P}" fill="url(#g1)"/>
+    <polyline points="${pts}" fill="none" stroke="#F0B94B" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+    <circle cx="${X(last[0])}" cy="${Y(last[1])}" r="4.5" fill="#FFD889"/></svg>`;
+}
+
+function renderDash() {
+  const s = S.status, el = $("#tab-dash");
+  if (!s) { el.innerHTML = `<div class="skeleton">بانتظار أول تحديث من البوت…</div>`; return; }
+  const total = s.realized + s.offset_pool;
+  const eqDelta = s.start_equity ? s.equity - s.start_equity : 0;
+  const ctl = s.control, stateTxt = {RUNNING: "يعمل", PAUSED: "متوقف مؤقتاً", STOPPED: "متوقف"}[ctl];
+  const ratio = Math.max(0, Math.min(100, s.base_ratio || 0));
+  const feePct = s.fee.maker == null ? "غير معروفة" : `${(s.fee.maker * 100).toFixed(3)}%`;
+  el.innerHTML = `
+  <div class="card hero">
+    <span class="state-pill st-${ctl}">● ${stateTxt}</span>
+    <div class="lbl">إجمالي الأرباح المحققة</div>
+    <div class="big">${usd(total)}</div>
+    <div class="sub"><span>${s.cycles} دورة</span><span>≈ <b>${usd(s.profit_per_cycle, 3)}</b> / دورة</span>
+      <span>غير محقق <b class="${s.unrealized >= 0 ? "pos" : "neg"}">${usd(s.unrealized)}</b></span></div>
+  </div>
+
+  <div class="card">
+    <div class="price-row"><div><div class="muted">${esc(s.symbol)}</div><div class="p num">${nf(s.price, pdec(s.price))}</div></div>
+    <div class="ba num" style="text-align:left">Bid ${nf(s.bid, pdec(s.bid))}<br>Ask ${nf(s.ask, pdec(s.ask))}</div></div>
+  </div>
+
+  <div class="grid2" style="margin-bottom:12px">
+    <div class="kpi"><div class="k">${I.cyc} الدورات</div><div class="v num">${s.cycles}</div><div class="s">شبكة ${s.grid_cycles} • قاع ${s.bottom_cycles}</div></div>
+    <div class="kpi ${s.stuck_count ? "alert" : ""}"><div class="k">${I.lock} صفقات عالقة</div><div class="v num ${s.stuck_count ? "neg" : ""}">${s.stuck_count}</div><div class="s">${s.stuck_count ? "شبكة القاع نشطة" : "لا توجد"}</div></div>
+    <div class="kpi"><div class="k">${I.pool} صندوق التخفيض</div><div class="v">${usd(s.offset_pool)}</div><div class="s">مُستخدم ${usd(s.offset_used)}</div></div>
+    <div class="kpi"><div class="k">${I.layers} الطبقات</div><div class="v num">${s.layers}${s.extra_layers ? ` <small class="pos">+${s.extra_layers}</small>` : ""}</div><div class="s">صفقة ${usd(s.order_value)}</div></div>
+  </div>
+
+  <div class="card"><h3>منحنى الأرباح <span class="num" style="color:var(--gold2)">${usd(total)}</span></h3>${profitChart(s.history)}</div>
+
+  <div class="card"><h3>توازن المحفظة <span class="num">${usd(s.equity)}</span></h3>
+    <div class="ring-wrap">
+      <div class="ring" style="background:conic-gradient(var(--violet) 0 ${ratio}%, var(--green) ${ratio}% 100%)"><span class="num">${ratio.toFixed(0)}%</span></div>
+      <div class="legend">
+        <div><i style="background:var(--violet)"></i>${esc(s.base_asset)} <b class="num">${nf(s.base_balance, 3)}</b></div>
+        <div><i style="background:var(--green)"></i>${esc(s.quote_asset)} <b class="num">${nf(s.quote_balance)}</b></div>
+        <div>${I.wallet} التغير <b class="${eqDelta >= 0 ? "pos" : "neg"}">${usd(eqDelta)}</b></div>
+        <div>${I.coin} احتياطي مستخدم <b>${usd(s.reserve_in_use)}</b></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card"><h3>التحكم</h3>
+    <div class="controls">
+      <button class="cbtn go ${ctl === "RUNNING" ? "active" : ""}" data-cmd="start">${I.play}تشغيل</button>
+      <button class="cbtn pa ${ctl === "PAUSED" ? "active" : ""}" data-cmd="pause">${I.pause}إيقاف مؤقت</button>
+      <button class="cbtn stp ${ctl === "STOPPED" ? "active" : ""}" data-cmd="stop">${I.stop}إيقاف كامل</button>
+    </div>
+    <div class="fee ${s.fee.frozen ? "bad" : ""}" style="margin-top:14px">
+      <div class="shield">${I.shield}</div>
+      <div><b>درع الرسوم: ${s.fee.frozen ? "الشراء مجمّد" : "سليم"}</b><div class="muted">عمولة Maker: <span class="num">${feePct}</span></div></div>
+    </div>
+    ${s.last_error ? `<div class="muted" style="margin-top:10px;color:var(--red)">آخر خطأ: <span class="num">${esc(s.last_error)}</span></div>` : ""}
+  </div>`;
+  el.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => onControl(b.dataset.cmd));
+}
+
+function onControl(cmd) {
+  if (cmd === "start") return sendCommand("start");
+  if (cmd === "pause") return modal({title: "إيقاف مؤقت", body: "سيتوقف البوت عن وضع أوامر شراء جديدة، وتبقى أوامر البيع تعمل لجني أرباح الصفقات المفتوحة.", confirm: "إيقاف مؤقت", onOk: () => sendCommand("pause")});
+  if (cmd === "stop") return modal({title: "إيقاف كامل", body: "سيُلغي البوت كل أوامره المفتوحة على Binance. العملات المشتراة تبقى في محفظتك، وعند إعادة التشغيل تُوضع أوامر بيعها من جديد.", confirm: "إلغاء كل الأوامر", danger: true, onOk: () => sendCommand("stop")});
+}
+
+/* =====================================================================
+   RENDER — Grid ladder
+   ===================================================================== */
+function renderGrid() {
+  const s = S.status, el = $("#tab-grid");
+  if (!s) { el.innerHTML = `<div class="skeleton">—</div>`; return; }
+  const L = s.ladder || {};
+  const all = [s.price, ...(L.buys||[]), ...(L.sells||[]), ...(L.bottom_buys||[]), ...(L.bottom_sells||[])];
+  // الصفقات العالقة قد تكون بعيدة جداً — نعرضها مقصوصة عند أعلى الرسم
+  let lo = Math.min(...all), hi = Math.max(...all);
+  const pad = (hi - lo) * 0.06 || s.price * 0.01; lo -= pad; hi += pad;
+  const hasStuck = (L.stuck || []).length > 0;
+  const W = 360, H = 460, top = hasStuck ? 40 : 14, bot = 14;
+  const Y = p => top + (H - top - bot) * (1 - (p - lo) / (hi - lo));
+  const line = (p, color, x1, x2, w = 1.6) => `<line x1="${x1}" x2="${x2}" y1="${Y(p).toFixed(1)}" y2="${Y(p).toFixed(1)}" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/>`;
+  let svg = `<svg class="ladder" dir="ltr" viewBox="0 0 ${W} ${H}">`;
+  svg += `<rect x="0" y="0" width="${W}" height="${H}" rx="14" fill="#0E1320"/>`;
+  (L.buys||[]).forEach(p => svg += line(p, "#2ED3A0", 190, 340));
+  (L.sells||[]).forEach(p => svg += line(p, "#F0B94B", 20, 170));
+  (L.bottom_buys||[]).forEach(p => svg += line(p, "#5AA9FF", 210, 340, 2.4));
+  (L.bottom_sells||[]).forEach(p => svg += line(p, "#A98BFF", 20, 150, 2.4));
+  if (hasStuck) svg += `<rect x="20" y="10" width="${W-40}" height="22" rx="8" fill="rgba(255,92,110,.15)"/><text x="${W/2}" y="25" text-anchor="middle" fill="#FF9AA5" font-size="12" font-weight="700">▲ ${L.stuck.length} صفقة عالقة فوق النطاق</text>`;
+  const py = Y(s.price);
+  svg += `<line x1="0" x2="${W}" y1="${py}" y2="${py}" stroke="#fff" stroke-dasharray="4 4" stroke-opacity=".7"/>
+    <rect x="${W/2-46}" y="${py-12}" width="92" height="24" rx="12" fill="#fff"/>
+    <text x="${W/2}" y="${py+4.5}" text-anchor="middle" fill="#0B0F17" font-size="12.5" font-weight="800" font-family="ui-monospace,monospace">${nf(s.price, pdec(s.price))}</text>`;
+  svg += `<text x="352" y="${H-4}" text-anchor="end" direction="ltr" fill="#5D6884" font-size="11">${nf(lo, pdec(lo))}</text><text x="352" y="${hasStuck ? top + 10 : 12}" text-anchor="end" direction="ltr" fill="#5D6884" font-size="11">${nf(hi, pdec(hi))}</text>`;
+  svg += `</svg>`;
+
+  const stuck = (s.stuck || []).map(t => {
+    const m = (s.settings?.STUCK_EXIT_PROFIT_PERCENT ?? 0.2) / 100;
+    const need = Math.max(0.0001, t.buy * t.qty - s.price * t.qty / (1 + m)); // الخصم اللازم للبيع عند السعر الحالي
+    const prog = Math.max(0, Math.min(100, t.offset / need * 100));
+    return `<div class="stuck-item"><div><b class="num">#${t.id}</b> <span class="tag">عالقة</span>
+        <div class="muted num" style="margin-top:4px">${nf(t.buy, pdec(t.buy))} → ${nf(t.sell, pdec(t.sell))}</div>
+        <div class="bar"><i style="width:${prog.toFixed(0)}%"></i></div></div>
+      <div style="text-align:left"><b class="neg num">+${nf(t.dist, 1)}%</b><div class="muted">خصم ${usd(t.offset)}</div></div></div>`;
+  }).join("");
+
+  el.innerHTML = `
+  <div class="card"><h3>خريطة الشبكة <span class="muted">${s.open_buys} شراء • ${s.open_sells} بيع</span></h3>${svg}
+    <div class="legend" style="display:grid;grid-template-columns:1fr 1fr;margin-top:10px">
+      <div><i style="background:var(--green)"></i>أوامر شراء</div><div><i style="background:var(--gold)"></i>أوامر بيع</div>
+      <div><i style="background:var(--blue)"></i>شراء القاع</div><div><i style="background:var(--violet)"></i>بيع القاع</div></div></div>
+  <div class="card"><h3>الصفقات العالقة <span class="num">${s.stuck_count}</span></h3>
+    ${stuck || `<div class="muted">لا توجد صفقات عالقة. ✓</div>`}
+    ${s.stuck_count ? `<div class="muted" style="margin-top:10px;line-height:1.7">أرباح شبكة القاع (${usd(s.bottom_profit_total)}) تُخصم تلقائياً من تكلفة أغلى صفقة عالقة، فينخفض سعر بيعها تدريجياً.</div>` : ""}
+  </div>`;
+}
+
+/* =====================================================================
+   RENDER — Settings
+   ===================================================================== */
+const FIELDS = [
+  {g: "رأس المال", items: [
+    {k: "SYMBOL", t: "text", label: "الزوج", hint: "يُفضَّل زوج بعمولة Maker صفرية. تغييره يتطلب الإيقاف الكامل."},
+    {k: "ACTIVE_CAPITAL", t: "num", step: 100, label: "رأس المال النشط ($)", hint: "يُوزَّع بالتساوي على طبقات الشبكة."},
+    {k: "RESERVE_CAPITAL", t: "num", step: 100, label: "الاحتياطي ($)", hint: "مقفول للطوارئ؛ يُقتطع منه لشبكة القاع فقط."},
+  ]},
+  {g: "الشبكة", items: [
+    {k: "GRID_LAYERS", t: "int", step: 1, label: "عدد الطبقات"},
+    {k: "GRID_STEP_PERCENT", t: "num", step: 0.01, label: "الفارق بين الطبقات (%)", hint: "نسبي من السعر: يصغر بالدولار كلما هبط السعر."},
+  ]},
+  {g: "العالقة وشبكة القاع", items: [
+    {k: "STUCK_DISTANCE_PERCENT", t: "num", step: 0.5, label: "مسافة التصنيف كعالقة (%)"},
+    {k: "BOTTOM_LAYERS", t: "int", step: 1, label: "طبقات شبكة القاع"},
+    {k: "BOTTOM_STEP_PERCENT", t: "num", step: 0.01, label: "فارق شبكة القاع (%)"},
+    {k: "BOTTOM_RESERVE_PERCENT", t: "num", step: 5, label: "المقتطع من الاحتياطي (%)"},
+    {k: "STUCK_EXIT_PROFIT_PERCENT", t: "num", step: 0.05, label: "ربح خروج العالقة (%)", hint: "أقل ربح بعد خصم صندوق التخفيض من التكلفة."},
+  ]},
+  {g: "الاستثمار التراكمي", items: [
+    {k: "COMPOUND_MODE", t: "seg", opts: [["OFF", "إيقاف"], ["LAYERS", "طبقات"], ["SIZE", "حجم"]], label: "الوضع", hint: "طبقات: إضافة طبقة حماية لكل قيمة صفقة من الأرباح. حجم: تكبير قيمة الصفقة تدريجياً."},
+  ]},
+  {g: "الحماية والإشعارات", items: [
+    {k: "CANCEL_BUYS_ON_FEE_CHANGE", t: "bool", label: "إلغاء أوامر الشراء إذا ظهرت عمولة"},
+    {k: "NOTIFY_EACH_CYCLE", t: "bool", label: "إشعار لكل دورة ربح"},
+    {k: "CYCLE_SUMMARY_MINUTES", t: "int", step: 15, label: "ملخص الأرباح كل (دقيقة)", hint: "0 لتعطيل الملخص."},
+  ]},
+];
+
+function renderSettings() {
+  const s = S.status, el = $("#tab-set");
+  if (!s) { el.innerHTML = `<div class="skeleton">—</div>`; return; }
+  if (!S.draft) S.draft = {...(s.settings || {})};
+  const d = S.draft, errs = (s.settings_ack && s.settings_ack.version === S.pendingVersion) ? (s.settings_ack.errors || {}) : {};
+  const dirty = Object.keys(d).some(k => String(d[k]) !== String(s.settings?.[k]));
+  const ctrl = f => {
+    const v = d[f.k];
+    if (f.t === "bool") return `<label class="switch"><input type="checkbox" data-k="${f.k}" ${v ? "checked" : ""}><i></i></label>`;
+    if (f.t === "seg") return `<div class="seg">${f.opts.map(([o, l]) => `<button data-seg="${f.k}" data-v="${o}" class="${v === o ? "on" : ""}">${l}</button>`).join("")}</div>`;
+    return `<input class="inp num" data-k="${f.k}" data-t="${f.t}" ${f.t !== "text" ? `type="number" inputmode="decimal" step="${f.step}"` : `autocapitalize="characters"`} value="${esc(v)}">`;
+  };
+  const live = s.mode === "LIVE", stopped = s.control === "STOPPED";
+
+  el.innerHTML = FIELDS.map(g => `<div class="card group"><h3>${g.g}</h3>${g.items.map(f => `
+    <div class="field"><label><span>${f.label}</span>${ctrl(f)}</label>
+      ${f.hint ? `<div class="hint">${f.hint}</div>` : ""}${errs[f.k] ? `<div class="err">${esc(errs[f.k])}</div>` : ""}</div>`).join("")}
+    ${g.g === "الشبكة" ? `<div class="calc" id="calcBox"></div>` : ""}
+  </div>`).join("") + `
+  <div class="card"><h3>وضع التشغيل <span class="chip ${live ? "live" : "dry"}">${live ? "حقيقي" : "محاكاة"}</span></h3>
+    <div class="muted" style="line-height:1.7;margin-bottom:12px">${stopped ? "البوت متوقف، يمكنك تبديل الوضع." : "للتبديل بين المحاكاة والحقيقي أوقف البوت إيقافاً كاملاً أولاً."}</div>
+    ${live ? `<button class="btn ghost" id="toDry" ${stopped ? "" : "disabled"}>التبديل إلى المحاكاة</button>`
+           : `<button class="btn danger" id="toLive" ${stopped && s.allow_live_switch ? "" : "disabled"}>التبديل إلى التداول الحقيقي</button>
+              ${s.allow_live_switch ? "" : `<div class="muted" style="margin-top:8px">غير متاح: مفاتيح Binance غير مضبوطة على الخادم أو التبديل معطّل.</div>`}
+              <button class="btn ghost" id="resetPaper" style="margin-top:8px" ${stopped ? "" : "disabled"}>إعادة ضبط المحاكاة</button>`}
+  </div>
+  <div class="savebar ${dirty ? "" : "hidden"}"><button class="btn primary" id="saveBtn">حفظ وإرسال للبوت</button></div>`;
+
+  updateCalc();
+  el.querySelectorAll("input[data-k]").forEach(i => i.oninput = () => {
+    const k = i.dataset.k;
+    d[k] = i.type === "checkbox" ? i.checked : (i.dataset.t === "text" ? i.value.toUpperCase() : (i.value === "" ? "" : Number(i.value)));
+    $(".savebar").classList.remove("hidden");
+    updateCalc();
+  });
+  el.querySelectorAll("[data-seg]").forEach(b => b.onclick = () => { d[b.dataset.seg] = b.dataset.v; renderSettings(); });
+  $("#saveBtn") && ($("#saveBtn").onclick = saveSettings);
+  $("#toLive") && ($("#toLive").onclick = () => modal({title: "⚠ التداول الحقيقي", danger: true, requireText: "LIVE", confirm: "تفعيل الحقيقي",
+    body: "سيستخدم البوت أموالك الحقيقية على Binance. تأكد أنك جرّبت المحاكاة بما يكفي، وأن مفتاح API مقيّد بعنوان IP الخادم ولا يملك صلاحية السحب.",
+    onOk: () => sendCommand("switch_mode", {dry_run: false})}));
+  $("#toDry") && ($("#toDry").onclick = () => sendCommand("switch_mode", {dry_run: true}));
+  $("#resetPaper") && ($("#resetPaper").onclick = () => modal({title: "إعادة ضبط المحاكاة", body: "ستُحذف كل صفقات وأرباح المحاكاة ويبدأ الرصيد الافتراضي من جديد.", danger: true, confirm: "إعادة الضبط", onOk: () => sendCommand("reset_paper")}));
+}
+// حاسبة فورية: قيمة الصفقة وربح الدورة وعمق الحماية
+function updateCalc() {
+  const d = S.draft, box = $("#calcBox"); if (!d || !box) return;
+  const ov = (+d.ACTIVE_CAPITAL || 0) / Math.max(1, +d.GRID_LAYERS || 1);
+  const ppc = ov * (+d.GRID_STEP_PERCENT || 0) / 100;
+  const depth = (1 - Math.pow(1 - (+d.GRID_STEP_PERCENT || 0) / 100, +d.GRID_LAYERS || 0)) * 100;
+  box.innerHTML = `<div>قيمة الصفقة<b class="num">$${nf(ov)}</b></div><div>ربح الدورة<b class="num">$${nf(ppc, 3)}</b></div><div>عمق الحماية<b class="num">${nf(depth, 1)}%</b></div>`;
+}
+
+/* =====================================================================
+   RENDER — Alerts
+   ===================================================================== */
+function renderAlerts() {
+  const el = $("#tab-alerts");
+  const icon = {info: "ℹ", success: "✓", warning: "!", danger: "⚠"};
+  const items = S.events.map(e => `<div class="ev lv-${esc(e.level)}"><div class="ic">${icon[e.level] || "•"}</div>
+      <div style="flex:1;min-width:0"><b>${esc(e.title)}</b><p>${esc(e.body)}</p></div><time>${ago(e.ms)}</time></div>`).join("");
+  el.innerHTML = `
+  <div class="card"><h3>الإشعارات الفورية</h3>
+    <div class="muted" style="margin-bottom:12px;line-height:1.7">تصلك عند تغيّر الرسوم، أو ظهور صفقة عالقة، أو فتح شبكة القاع، أو بيع صفقة عالقة، وملخص دوري للأرباح.</div>
+    <div class="row" style="display:flex;gap:8px"><button class="btn primary" id="pushBtn">تفعيل الإشعارات</button><button class="btn ghost" id="testPush">إشعار تجريبي</button></div>
+  </div>
+  <div class="card"><h3>سجل التنبيهات</h3>${items || `<div class="muted">لا توجد تنبيهات بعد.</div>`}</div>
+  ${DEMO ? "" : `<button class="btn ghost" id="logout" style="margin-bottom:12px">تسجيل الخروج</button>`}`;
+  $("#pushBtn").onclick = enablePush;
+  $("#testPush").onclick = () => sendCommand("test_push");
+  $("#logout") && ($("#logout").onclick = () => fb.auth.signOut(fb.authObj));
+  if (S.events[0]) { S.seenEvents = S.events[0].ms; localStorage.setItem("seenEv", S.seenEvents); }
+  updateBadge();
+}
+function updateBadge() {
+  const n = S.events.filter(e => e.ms > S.seenEvents && (e.level === "warning" || e.level === "danger")).length;
+  const b = $("#evBadge"); b.textContent = n; b.classList.toggle("hidden", !n || S.tab === "alerts");
+}
+
+/* =====================================================================
+   Navigation & render loop
+   ===================================================================== */
+function renderAll() {
+  renderHeader();
+  if (S.tab === "dash") renderDash();
+  if (S.tab === "grid") renderGrid();
+  if (S.tab === "set" && !document.activeElement?.matches?.("#tab-set input")) renderSettings();
+  if (S.tab === "alerts") renderAlerts();
+  updateBadge();
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  S.tab = b.dataset.tab;
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("hidden", t.id !== "tab-" + S.tab));
+  if (S.tab === "set") S.draft = null;
+  window.scrollTo({top: 0});
+  renderAll();
+});
+setInterval(renderHeader, 5000);
+
+/* =====================================================================
+   Actions (Firebase or demo)
+   ===================================================================== */
+async function sendCommand(type, payload = {}) {
+  if (DEMO) return Demo.command(type, payload);
+  try {
+    const ref = await fb.fs.addDoc(fb.fs.collection(fb.db, "bots", BOT_ID, "commands"),
+      {type, payload, status: "pending", created_at: fb.fs.serverTimestamp(), by: S.user?.uid || null});
+    toast("أُرسل الأمر… بانتظار البوت");
+    const timer = setTimeout(() => { toast("لم يرد البوت خلال 30 ثانية — تحقق أنه يعمل", "bad"); unsub(); }, 30000);
+    const unsub = fb.fs.onSnapshot(ref, snap => {
+      const d = snap.data(); if (!d || d.status === "pending") return;
+      clearTimeout(timer); unsub();
+      toast(d.message || (d.status === "done" ? "تم" : "رُفض الأمر"), d.status === "done" ? "ok" : "bad");
+    });
+  } catch (e) { toast("فشل الإرسال: " + e.message, "bad"); }
+}
+
+async function saveSettings() {
+  const version = Date.now(); S.pendingVersion = version;
+  const vals = {...S.draft, version};
+  if (DEMO) return Demo.settings(vals);
+  try {
+    await fb.fs.setDoc(fb.fs.doc(fb.db, "bots", BOT_ID, "config", "settings"), vals);
+    toast("أُرسلت الإعدادات… بانتظار تأكيد البوت");
+  } catch (e) { toast("فشل الحفظ: " + e.message, "bad"); }
+}
+
+function onStatus(st) {
+  const prevAck = S.status?.settings_ack?.version;
+  S.status = st;
+  const ack = st.settings_ack;
+  if (S.pendingVersion && ack?.version === S.pendingVersion && prevAck !== ack.version) {
+    const n = Object.keys(ack.errors || {}).length;
+    toast(n ? `طُبّقت الإعدادات مع ${n} حقل مرفوض` : "طبّق البوت الإعدادات ✓", n ? "bad" : "ok");
+    S.draft = null;
+  }
+  renderAll();
+}
+
+async function enablePush() {
+  if (DEMO) return toast("الإشعارات تعمل بعد ربط Firebase");
+  try {
+    const Cap = window.Capacitor;
+    if (Cap?.isNativePlatform?.() && Cap.Plugins?.PushNotifications) {
+      const P = Cap.Plugins.PushNotifications;
+      const perm = await P.requestPermissions();
+      if (perm.receive !== "granted") return toast("رُفض إذن الإشعارات", "bad");
+      await P.createChannel?.({id: "alerts", name: "تنبيهات البوت", importance: 5, vibration: true}).catch(() => {});
+      P.addListener("registration", t => saveToken(t.value, "android"));
+      P.addListener("registrationError", e => toast("فشل التسجيل: " + JSON.stringify(e), "bad"));
+      P.addListener("pushNotificationReceived", n => toast(`${n.title}: ${n.body}`));
+      await P.register();
+      return;
+    }
+    if (!("Notification" in window) || !("serviceWorker" in navigator)) return toast("المتصفح لا يدعم الإشعارات", "bad");
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") return toast("رُفض إذن الإشعارات", "bad");
+    const m = await import(`https://www.gstatic.com/firebasejs/${FB_V}/firebase-messaging.js`);
+    const messaging = m.getMessaging(fb.app);
+    const reg = await navigator.serviceWorker.ready;
+    const token = await m.getToken(messaging, {vapidKey: self.FCM_VAPID_KEY, serviceWorkerRegistration: reg});
+    m.onMessage(messaging, p => toast(`${p.notification?.title}: ${p.notification?.body}`));
+    await saveToken(token, "web");
+  } catch (e) { toast("خطأ: " + e.message, "bad"); }
+}
+async function saveToken(token, platform) {
+  await fb.fs.setDoc(fb.fs.doc(fb.db, "bots", BOT_ID, "devices", token), {platform, created_at: fb.fs.serverTimestamp(), uid: S.user?.uid});
+  toast("تم تفعيل الإشعارات على هذا الجهاز ✓", "ok");
+}
+
+/* =====================================================================
+   Firebase boot
+   ===================================================================== */
+async function bootFirebase() {
+  const [appM, authM, fs] = await Promise.all([
+    import(`https://www.gstatic.com/firebasejs/${FB_V}/firebase-app.js`),
+    import(`https://www.gstatic.com/firebasejs/${FB_V}/firebase-auth.js`),
+    import(`https://www.gstatic.com/firebasejs/${FB_V}/firebase-firestore.js`)]);
+  const app = appM.initializeApp(CFG);
+  fb = {app, auth: authM, authObj: authM.getAuth(app), fs, db: fs.getFirestore(app)};
+  let unsubs = [];
+  authM.onAuthStateChanged(fb.authObj, user => {
+    unsubs.forEach(u => u()); unsubs = [];
+    S.user = user;
+    $("#login").classList.toggle("hidden", !!user);
+    $("#app").classList.toggle("hidden", !user);
+    if (!user) return;
+    renderAll();
+    unsubs.push(fs.onSnapshot(fs.doc(fb.db, "bots", BOT_ID, "live", "status"),
+      snap => snap.exists() && onStatus(snap.data()),
+      err => toast("لا صلاحية للقراءة: تحقق من قواعد Firestore", "bad")));
+    unsubs.push(fs.onSnapshot(fs.query(fs.collection(fb.db, "bots", BOT_ID, "events"), fs.orderBy("ts", "desc"), fs.limit(60)), snap => {
+      S.events = snap.docs.map(d => ({...d.data(), ms: toMs(d.data().ts)}));
+      if (S.tab === "alerts") renderAlerts(); else updateBadge();
+    }));
+  });
+  $("#loginBtn").onclick = async () => {
+    $("#loginErr").textContent = "";
+    $("#loginBtn").innerHTML = `<span class="spinner"></span>`;
+    try { await authM.signInWithEmailAndPassword(fb.authObj, $("#email").value.trim(), $("#pass").value); }
+    catch (e) { $("#loginErr").textContent = "تعذّر الدخول: تحقق من البريد وكلمة المرور"; }
+    $("#loginBtn").textContent = "تسجيل الدخول";
+  };
+}
+
+/* =====================================================================
+   DEMO mode — محاكي بيانات للعرض فقط
+   ===================================================================== */
+const Demo = {
+  st: null, t0: Date.now(),
+  init() {
+    const now = Date.now(), hist = [];
+    let p = 0; for (let i = 96; i >= 0; i--) { p += Math.max(0, Math.random() * 2.4 - .3); hist.push([Math.floor((now - i * 9e5) / 1000), p, 8000 + p]); }
+    const price = 142.37;
+    const settings = {SYMBOL: "SOLFDUSD", ACTIVE_CAPITAL: 6000, RESERVE_CAPITAL: 2000, GRID_LAYERS: 32, GRID_STEP_PERCENT: .2,
+      BOTTOM_STEP_PERCENT: .15, STUCK_DISTANCE_PERCENT: 10, COMPOUND_MODE: "LAYERS", BOTTOM_LAYERS: 5, BOTTOM_RESERVE_PERCENT: 25,
+      STUCK_EXIT_PROFIT_PERCENT: .2, OFFSET_MIN_APPLY: 1, COMPOUND_SIZE_MIN: 10, CANCEL_BUYS_ON_FEE_CHANGE: true, NOTIFY_EACH_CYCLE: false, CYCLE_SUMMARY_MINUTES: 60};
+    this.st = {symbol: "SOLFDUSD", mode: "DRY", control: "RUNNING", base_asset: "SOL", quote_asset: "FDUSD", price, bid: price, ask: price + .01,
+      realized: p, cycles: 412, grid_cycles: 371, bottom_cycles: 41, bottom_profit_total: 17.6, offset_pool: 2.84, offset_used: 14.8,
+      compound_pending: 61, capital_bonus: 0, extra_layers: 1, order_value: 187.5, profit_per_cycle: .375, layers: 33, reserve_in_use: 500,
+      open_buys: 19, open_sells: 11, pending: 0, stuck_count: 3, unrealized: -118.4, equity: 8000 + p - 118.4, start_equity: 8000,
+      base_balance: 21.63, quote_balance: 4920, base_ratio: 38.5, fee: {maker: 0, frozen: false, checked_at: now / 1000},
+      stuck: [{id: 4, buy: 158.92, sell: 159.24, qty: 1.18, offset: 6.1, dist: 11.85}, {id: 5, buy: 158.6, sell: 158.92, qty: 1.18, offset: 0, dist: 11.62}, {id: 6, buy: 158.28, sell: 158.6, qty: 1.18, offset: 0, dist: 11.4}],
+      ladder: {}, history: hist, settings, settings_ack: {version: null, errors: {}}, allow_live_switch: false, last_error: "", server_time_ms: now};
+    this.ladder();
+    const lv = ["info", "success", "warning", "danger", "success"];
+    S.events = [["success", "ملخص 60 دقيقة", "14 دورة • +5.25$ • الإجمالي " + nf(p) + "$"], ["warning", "صفقة عالقة", "#6 هدفها 158.60 أعلى من السعر بـ 10.1%"],
+      ["info", "فتح شبكة القاع", "5 طبقات × 100.00$ من الاحتياطي بفارق 0.15%"], ["success", "تم إطلاق الشبكة", "SOLFDUSD: 32 طبقة × 187.50$ (محاكاة)"]]
+      .map((e, i) => ({level: e[0], title: e[1], body: e[2], ms: now - (i * 47 + 3) * 60000}));
+    setInterval(() => this.tick(), 2000);
+    onStatus(this.st);
+  },
+  ladder() {
+    const s = this.st, p = s.price, r = s.settings.GRID_STEP_PERCENT / 100, b = s.settings.BOTTOM_STEP_PERCENT / 100;
+    const buys = [], sells = [];
+    for (let i = 1; i <= 19; i++) buys.push(p * Math.pow(1 - r, i + 1));
+    for (let i = 0; i < 11; i++) sells.push(p * Math.pow(1 + r, i + 1));
+    s.ladder = {buys, sells, stuck: s.stuck.map(x => x.sell), bottom_buys: [1, 2, 3].map(i => p * Math.pow(1 - b, i)), bottom_sells: [1, 2].map(i => p * Math.pow(1 + b, i))};
+  },
+  tick() {
+    const s = this.st;
+    if (s.control !== "STOPPED") {
+      s.price = +(s.price * (1 + (Math.random() - .5) * .0016)).toFixed(2); s.bid = s.price; s.ask = +(s.price + .01).toFixed(2);
+      if (s.control === "RUNNING" && Math.random() < .25) { s.cycles++; s.grid_cycles++; s.realized += s.profit_per_cycle; s.history[s.history.length - 1][1] = s.realized + s.offset_pool; }
+      s.stuck.forEach(x => x.dist = (x.sell / s.price - 1) * 100);
+      this.ladder();
+    }
+    s.server_time_ms = Date.now();
+    onStatus(s);
+  },
+  command(type, p) {
+    const s = this.st, ok = m => setTimeout(() => { toast(m, "ok"); onStatus(s); }, 500), bad = m => setTimeout(() => toast(m, "bad"), 500);
+    if (type === "start") { s.control = "RUNNING"; return ok("البوت يعمل"); }
+    if (type === "pause") { s.control = "PAUSED"; return ok("إيقاف مؤقت: البيع مستمر والشراء متوقف"); }
+    if (type === "stop") { s.control = "STOPPED"; s.open_buys = s.open_sells = 0; return ok("تم إلغاء كل الأوامر"); }
+    if (type === "switch_mode") return bad("لا توجد مفاتيح Binance على الخادم");
+    if (type === "reset_paper") { s.realized = 0; s.cycles = s.grid_cycles = s.bottom_cycles = 0; return ok("أُعيد ضبط المحاكاة"); }
+    ok("تم (عرض تجريبي)");
+  },
+  settings(vals) {
+    const s = this.st;
+    setTimeout(() => {
+      const {version, ...v} = vals; const errors = {};
+      if (v.SYMBOL !== s.settings.SYMBOL && s.control !== "STOPPED") { errors.SYMBOL = "تغيير الزوج يتطلب الإيقاف الكامل أولاً"; v.SYMBOL = s.settings.SYMBOL; }
+      s.settings = {...s.settings, ...v}; s.symbol = s.settings.SYMBOL;
+      s.order_value = s.settings.ACTIVE_CAPITAL / s.settings.GRID_LAYERS; s.profit_per_cycle = s.order_value * s.settings.GRID_STEP_PERCENT / 100;
+      s.settings_ack = {version, errors}; this.ladder(); onStatus(s);
+    }, 700);
+  },
+};
+
+/* ---------- boot ---------- */
+if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !DEMO) navigator.serviceWorker.register("sw.js").catch(() => {});
+if (DEMO) { $("#app").classList.remove("hidden"); $("#demoBanner").classList.remove("hidden"); Demo.init(); }
+else bootFirebase().catch(e => { document.body.innerHTML = `<div class="login"><h1>خطأ في الاتصال</h1><p class="num">${esc(e.message)}</p></div>`; });
+</script>
+</body>
+</html>

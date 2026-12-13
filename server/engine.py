@@ -1,0 +1,984 @@
+# -*- coding: utf-8 -*-
+"""
+engine.py — محرك استراتيجية السكالبينغ الشبكي الديناميكي (Spot / LIMIT_MAKER فقط)
+
+المكونات:
+  - LiveExchange / PaperExchange : طبقة الاتصال بـ Binance (حقيقي / محاكاة حية)
+  - Trade                         : صفقة واحدة (طبقة في الشبكة)
+  - Engine                        : الشبكة، التتبع الصاعد، الدمج الذكي، صندوق التخفيض،
+                                    الاستثمار التراكمي، درع الرسوم، حفظ الحالة
+"""
+import json
+import logging
+import os
+import time
+from dataclasses import dataclass, asdict, fields
+from decimal import Decimal, ROUND_DOWN, ROUND_UP, getcontext
+
+getcontext().prec = 28
+log = logging.getLogger("engine")
+
+ZERO = Decimal("0")
+ONE = Decimal("1")
+HUNDRED = Decimal("100")
+
+# حالات الصفقة
+BUY_PENDING = "BUY_PENDING"    # طبقة بلا أمر شراء حالياً (سيُعاد وضعه)
+BUY_OPEN = "BUY_OPEN"          # أمر شراء مفتوح
+SELL_PENDING = "SELL_PENDING"  # تملك العملة وتنتظر وضع أمر البيع
+SELL_OPEN = "SELL_OPEN"        # أمر بيع مفتوح
+
+# حالات التحكم
+RUNNING, PAUSED, STOPPED = "RUNNING", "PAUSED", "STOPPED"
+
+try:
+    from binance.client import Client
+    from binance.exceptions import BinanceAPIException
+except ImportError:  # يسمح باختبار المنطق دون المكتبة
+    Client = None
+
+    class BinanceAPIException(Exception):
+        code = 0
+        message = ""
+
+
+# ----------------------------------------------------------------------
+# أدوات الأرقام العشرية
+# ----------------------------------------------------------------------
+def D(x):
+    if isinstance(x, Decimal):
+        return x
+    if x is None:
+        return ZERO
+    return Decimal(str(x))
+
+
+def floor_step(v, step):
+    return (v / step).to_integral_value(rounding=ROUND_DOWN) * step
+
+
+def ceil_step(v, step):
+    return (v / step).to_integral_value(rounding=ROUND_UP) * step
+
+
+def fmt(v, step):
+    places = max(0, -step.normalize().as_tuple().exponent)
+    return f"{v:.{places}f}"
+
+
+class OrderRejected(Exception):
+    def __init__(self, msg, would_take=False):
+        super().__init__(msg)
+        self.would_take = would_take
+
+
+@dataclass
+class Filters:
+    tick: Decimal
+    step: Decimal
+    min_qty: Decimal
+    min_notional: Decimal
+    base: str
+    quote: str
+
+
+def parse_filters(info):
+    if not info:
+        raise RuntimeError("الزوج غير موجود على Binance")
+    tick = step = min_qty = None
+    min_notional = ZERO
+    for f in info["filters"]:
+        t = f["filterType"]
+        if t == "PRICE_FILTER":
+            tick = D(f["tickSize"])
+        elif t == "LOT_SIZE":
+            step, min_qty = D(f["stepSize"]), D(f["minQty"])
+        elif t in ("NOTIONAL", "MIN_NOTIONAL"):
+            min_notional = D(f.get("minNotional", "0"))
+    if "LIMIT_MAKER" not in info.get("orderTypes", []):
+        raise RuntimeError("هذا الزوج لا يدعم أوامر LIMIT_MAKER")
+    return Filters(tick, step, min_qty, min_notional, info["baseAsset"], info["quoteAsset"])
+
+
+# ----------------------------------------------------------------------
+# طبقة الاتصال الحقيقية
+# ----------------------------------------------------------------------
+class LiveExchange:
+    paper = False
+
+    def __init__(self, symbol, api_key, api_secret, testnet=False):
+        if Client is None:
+            raise RuntimeError("ثبّت المكتبة: pip install python-binance")
+        self.symbol = symbol
+        self.testnet = testnet
+        self.client = Client(api_key, api_secret, testnet=testnet)
+        try:  # مزامنة الساعة لتجنب الخطأ -1021
+            offset = self.client.get_server_time()["serverTime"] - int(time.time() * 1000)
+            if hasattr(self.client, "timestamp_offset"):
+                self.client.timestamp_offset = offset
+        except Exception:
+            pass
+
+    def symbol_info(self):
+        return self.client.get_symbol_info(self.symbol)
+
+    def book(self):
+        t = self.client.get_orderbook_ticker(symbol=self.symbol)
+        return D(t["bidPrice"]), D(t["askPrice"])
+
+    def place(self, side, price, qty, client_id):
+        try:
+            r = self.client.create_order(symbol=self.symbol, side=side, type="LIMIT_MAKER",
+                                         price=price, quantity=qty, newClientOrderId=client_id)
+        except BinanceAPIException as e:
+            msg = str(getattr(e, "message", e))
+            raise OrderRejected(msg, would_take="immediately match" in msg.lower())
+        return {"orderId": int(r["orderId"]), "status": r["status"]}
+
+    def cancel(self, order_id):
+        """يعيد (الحالة، الكمية المنفذة)."""
+        try:
+            r = self.client.cancel_order(symbol=self.symbol, orderId=order_id)
+            return r["status"], D(r["executedQty"])
+        except BinanceAPIException as e:
+            if getattr(e, "code", 0) == -2011:  # الأمر لم يعد مفتوحاً
+                o = self.get_order(order_id)
+                return o["status"], o["executedQty"]
+            raise
+
+    def open_order_ids(self):
+        return {int(o["orderId"]) for o in self.client.get_open_orders(symbol=self.symbol)}
+
+    def open_orders_raw(self):
+        return self.client.get_open_orders(symbol=self.symbol)
+
+    def get_order(self, order_id):
+        o = self.client.get_order(symbol=self.symbol, orderId=order_id)
+        return {"status": o["status"], "executedQty": D(o["executedQty"]),
+                "price": D(o["price"]), "side": o["side"]}
+
+    def forget(self, order_id):
+        pass
+
+    def maker_fee(self):
+        if self.testnet:
+            return ZERO
+        r = self.client.get_trade_fee(symbol=self.symbol)
+        if isinstance(r, list) and r:
+            return D(r[0]["makerCommission"])
+        return None
+
+    def balances(self, f):
+        b = self.client.get_asset_balance(asset=f.base) or {}
+        q = self.client.get_asset_balance(asset=f.quote) or {}
+        return (D(b.get("free")) + D(b.get("locked")), D(q.get("free")) + D(q.get("locked")))
+
+
+# ----------------------------------------------------------------------
+# طبقة المحاكاة الحية: أسعار Binance الحقيقية + دفتر أوامر افتراضي
+# ----------------------------------------------------------------------
+class PaperExchange:
+    paper = True
+
+    def __init__(self, symbol, paper_state, public_client=None, fee_client=None, simulated_fee=None):
+        self.symbol = symbol
+        self.ps = paper_state
+        self.client = public_client
+        self.fee_client = fee_client
+        self.simulated_fee = simulated_fee
+        self.last_book = None
+        self.ps.setdefault("next_id", 1)
+        self.ps.setdefault("orders", {})
+        self.ps.setdefault("quote", "0")
+        self.ps.setdefault("quote_locked", "0")
+        self.ps.setdefault("base", "0")
+        self.ps.setdefault("base_locked", "0")
+
+    def _g(self, k):
+        return D(self.ps[k])
+
+    def _s(self, k, v):
+        self.ps[k] = str(v)
+
+    def symbol_info(self):
+        return self.client.get_symbol_info(self.symbol)
+
+    def book(self):
+        t = self.client.get_orderbook_ticker(symbol=self.symbol)
+        self.last_book = (D(t["bidPrice"]), D(t["askPrice"]))
+        return self.last_book
+
+    def simulate(self, bid, ask):
+        """تنفيذ محافظ: الشراء يُنفَّذ عندما ينزل أفضل عرض شراء تحت سعرنا، والبيع عندما يصعد أفضل عرض بيع فوقه."""
+        for o in self.ps["orders"].values():
+            if o["status"] != "NEW":
+                continue
+            p, q = D(o["price"]), D(o["qty"])
+            if o["side"] == "BUY" and bid < p:
+                o["status"], o["executedQty"] = "FILLED", str(q)
+                self._s("quote_locked", self._g("quote_locked") - p * q)
+                self._s("base", self._g("base") + q)
+            elif o["side"] == "SELL" and ask > p:
+                o["status"], o["executedQty"] = "FILLED", str(q)
+                self._s("base_locked", self._g("base_locked") - q)
+                self._s("quote", self._g("quote") + p * q)
+
+    def place(self, side, price, qty, client_id):
+        p, q = D(price), D(qty)
+        bid, ask = self.last_book or self.book()
+        if side == "BUY" and p >= ask:
+            raise OrderRejected("Order would immediately match and take.", True)
+        if side == "SELL" and p <= bid:
+            raise OrderRejected("Order would immediately match and take.", True)
+        if side == "BUY":
+            if self._g("quote") < p * q:
+                raise OrderRejected("Account has insufficient balance (paper).")
+            self._s("quote", self._g("quote") - p * q)
+            self._s("quote_locked", self._g("quote_locked") + p * q)
+        else:
+            if self._g("base") < q:
+                raise OrderRejected("Account has insufficient balance (paper).")
+            self._s("base", self._g("base") - q)
+            self._s("base_locked", self._g("base_locked") + q)
+        oid = int(self.ps["next_id"])
+        self.ps["next_id"] = oid + 1
+        self.ps["orders"][str(oid)] = {"side": side, "price": str(p), "qty": str(q),
+                                      "status": "NEW", "executedQty": "0", "cid": client_id}
+        return {"orderId": oid, "status": "NEW"}
+
+    def cancel(self, order_id):
+        o = self.ps["orders"].get(str(order_id))
+        if not o:
+            return "CANCELED", ZERO
+        if o["status"] == "NEW":
+            p, q = D(o["price"]), D(o["qty"])
+            if o["side"] == "BUY":
+                self._s("quote_locked", self._g("quote_locked") - p * q)
+                self._s("quote", self._g("quote") + p * q)
+            else:
+                self._s("base_locked", self._g("base_locked") - q)
+                self._s("base", self._g("base") + q)
+            o["status"] = "CANCELED"
+        return o["status"], D(o["executedQty"])
+
+    def open_order_ids(self):
+        return {int(k) for k, o in self.ps["orders"].items() if o["status"] == "NEW"}
+
+    def open_orders_raw(self):
+        return []
+
+    def get_order(self, order_id):
+        o = self.ps["orders"].get(str(order_id))
+        if not o:
+            return {"status": "CANCELED", "executedQty": ZERO, "price": ZERO, "side": "BUY"}
+        return {"status": o["status"], "executedQty": D(o["executedQty"]),
+                "price": D(o["price"]), "side": o["side"]}
+
+    def forget(self, order_id):
+        o = self.ps["orders"].get(str(order_id))
+        if o and o["status"] != "NEW":
+            del self.ps["orders"][str(order_id)]
+
+    def maker_fee(self):
+        if self.simulated_fee is not None:
+            return D(self.simulated_fee)
+        if self.fee_client is not None:
+            try:
+                r = self.fee_client.get_trade_fee(symbol=self.symbol)
+                if r:
+                    return D(r[0]["makerCommission"])
+            except Exception as e:
+                log.warning("Fee check failed in dry-run: %s", e)
+        return None  # غير معروفة (لا توجد مفاتيح API)
+
+    def balances(self, f):
+        return (self._g("base") + self._g("base_locked"),
+                self._g("quote") + self._g("quote_locked"))
+
+
+# ----------------------------------------------------------------------
+# الصفقة
+# ----------------------------------------------------------------------
+DEC_FIELDS = ("buy_price", "order_value", "qty", "cost", "sell_price", "offset")
+
+
+@dataclass
+class Trade:
+    id: int
+    kind: str                     # GRID أو BOTTOM
+    status: str
+    buy_price: Decimal
+    order_value: Decimal
+    qty: Decimal = ZERO           # الكمية المملوكة (بعد الشراء)
+    cost: Decimal = ZERO          # التكلفة الفعلية بالدولار للكمية المتبقية
+    sell_price: Decimal = ZERO
+    order_id: int = None
+    client_id: str = ""
+    stuck: bool = False
+    offset: Decimal = ZERO        # ما خُصم من التكلفة عبر صندوق التخفيض
+    winding: bool = False         # طبقة قاع في طور الإغلاق (لا يُعاد شراؤها)
+    fragment: bool = False        # جزء منفذ جزئياً (يُغلق بعد البيع)
+    opened_at: float = 0.0
+
+    def to_dict(self):
+        d = asdict(self)
+        for k in DEC_FIELDS:
+            d[k] = str(d[k])
+        return d
+
+    @classmethod
+    def from_dict(cls, d):
+        names = {f.name for f in fields(cls)}
+        d = {k: v for k, v in d.items() if k in names}
+        for k in DEC_FIELDS:
+            if k in d:
+                d[k] = D(d[k])
+        return cls(**d)
+
+
+# ----------------------------------------------------------------------
+# المحرك
+# ----------------------------------------------------------------------
+class Engine:
+    def __init__(self, symbol, dry_run, settings, notify, exchange=None, state_dir="."):
+        self.symbol = symbol
+        self.dry_run = dry_run
+        self.s = settings
+        self.notify = notify  # notify(level, title, body, push=True)
+        self.control = STOPPED
+        self.state_file = os.path.join(state_dir, f"state_{symbol}_{'dry' if dry_run else 'live'}.json")
+        self._load_state()
+        self.ex = exchange or self._build_exchange()
+        self.f = None
+        self.bid = self.ask = ZERO
+        self.last_fee_check = 0.0
+        self.fee_unknown_warned = False
+        self.last_error = ""
+        self.last_balance = (ZERO, ZERO)
+        self.last_balance_at = 0.0
+
+    # ---------------- الحالة ----------------
+    def _load_state(self):
+        st = {}
+        if os.path.exists(self.state_file):
+            with open(self.state_file, "r", encoding="utf-8") as fh:
+                st = json.load(fh)
+        self.initialized = st.get("initialized", False)
+        self.next_trade_id = st.get("next_trade_id", 1)
+        self.order_seq = st.get("order_seq", 1)
+        self.trades = [Trade.from_dict(t) for t in st.get("trades", [])]
+        self.realized = D(st.get("realized", "0"))
+        self.cycles = st.get("cycles", 0)
+        self.grid_cycles = st.get("grid_cycles", 0)
+        self.bottom_cycles = st.get("bottom_cycles", 0)
+        self.bottom_profit_total = D(st.get("bottom_profit_total", "0"))
+        self.offset_pool = D(st.get("offset_pool", "0"))
+        self.offset_used_total = D(st.get("offset_used_total", "0"))
+        self.compound_pending = D(st.get("compound_pending", "0"))
+        self.capital_bonus = D(st.get("capital_bonus", "0"))
+        self.extra_layers = st.get("extra_layers", 0)
+        self.reserve_in_use = D(st.get("reserve_in_use", "0"))
+        self.fee_frozen = st.get("fee_frozen", False)
+        self.maker_fee = D(st["maker_fee"]) if st.get("maker_fee") is not None else None
+        self.start_equity = D(st["start_equity"]) if st.get("start_equity") else None
+        self.started_at = st.get("started_at", time.time())
+        self.history = st.get("history", [])
+        self.paper = st.get("paper", {})
+        self.stuck_alerted = set(st.get("stuck_alerted", []))
+
+    def save_state(self):
+        st = {
+            "symbol": self.symbol, "initialized": self.initialized,
+            "next_trade_id": self.next_trade_id, "order_seq": self.order_seq,
+            "trades": [t.to_dict() for t in self.trades],
+            "realized": str(self.realized), "cycles": self.cycles,
+            "grid_cycles": self.grid_cycles, "bottom_cycles": self.bottom_cycles,
+            "bottom_profit_total": str(self.bottom_profit_total),
+            "offset_pool": str(self.offset_pool), "offset_used_total": str(self.offset_used_total),
+            "compound_pending": str(self.compound_pending), "capital_bonus": str(self.capital_bonus),
+            "extra_layers": self.extra_layers, "reserve_in_use": str(self.reserve_in_use),
+            "fee_frozen": self.fee_frozen,
+            "maker_fee": None if self.maker_fee is None else str(self.maker_fee),
+            "start_equity": None if self.start_equity is None else str(self.start_equity),
+            "started_at": self.started_at, "history": self.history[-500:],
+            "paper": self.paper, "stuck_alerted": list(self.stuck_alerted),
+            "saved_at": time.time(),
+        }
+        tmp = self.state_file + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(st, fh, indent=1)
+        os.replace(tmp, self.state_file)  # كتابة ذرّية: لا يتلف الملف عند انقطاع الكهرباء
+
+    def _build_exchange(self):
+        s = self.s
+        if self.dry_run:
+            if not self.paper:
+                self.paper.update({"quote": str(D(s.ACTIVE_CAPITAL) + D(s.RESERVE_CAPITAL)), "base": "0"})
+            public = Client(None, None)
+            fee_client = Client(s.API_KEY, s.API_SECRET) if (s.API_KEY and s.API_SECRET) else None
+            return PaperExchange(self.symbol, self.paper, public, fee_client, s.DRY_RUN_SIMULATED_MAKER_FEE)
+        if not (s.API_KEY and s.API_SECRET):
+            raise RuntimeError("التداول الحقيقي يتطلب BINANCE_API_KEY و BINANCE_API_SECRET على الخادم")
+        return LiveExchange(self.symbol, s.API_KEY, s.API_SECRET, s.USE_TESTNET)
+
+    # ---------------- مساعدات ----------------
+    def step_pct(self, kind):
+        return D(self.s.GRID_STEP_PERCENT if kind == "GRID" else self.s.BOTTOM_STEP_PERCENT) / HUNDRED
+
+    def order_value(self, kind="GRID"):
+        if kind == "GRID":
+            return (D(self.s.ACTIVE_CAPITAL) + self.capital_bonus) / D(max(1, int(self.s.GRID_LAYERS)))
+        return self.bottom_order_value()
+
+    def bottom_order_value(self):
+        alloc = D(self.s.RESERVE_CAPITAL) * D(self.s.BOTTOM_RESERVE_PERCENT) / HUNDRED
+        return alloc / D(max(1, int(self.s.BOTTOM_LAYERS)))
+
+    def new_trade(self, kind, buy_price, order_value, **kw):
+        t = Trade(id=self.next_trade_id, kind=kind, status=BUY_PENDING, buy_price=buy_price,
+                  order_value=order_value, opened_at=time.time(), **kw)
+        self.next_trade_id += 1
+        self.trades.append(t)
+        return t
+
+    def slots(self, kind, include_stuck=True):
+        return [t for t in self.trades if t.kind == kind and not t.fragment and not t.winding
+                and (include_stuck or not t.stuck)]
+
+    def any_stuck(self):
+        return any(t.stuck for t in self.trades)
+
+    def can_buy(self):
+        return self.control == RUNNING and not self.fee_frozen
+
+    def can_sell(self):
+        return self.control in (RUNNING, PAUSED)
+
+    def next_cid(self, tag, t):
+        self.order_seq += 1
+        return f"{self.s.ORDER_TAG}{tag}{t.id}x{self.order_seq}"[:36]
+
+    def net_qty(self, qty):
+        """إذا كانت عمولة Maker موجبة تُخصم من العملة المشتراة."""
+        fee = self.maker_fee or ZERO
+        return floor_step(qty * (ONE - fee), self.f.step) if fee > 0 else qty
+
+    # ---------------- وضع الأوامر ----------------
+    def place_buy(self, t):
+        t.status = BUY_PENDING
+        if not self.can_buy():
+            return False
+        f = self.f
+        price = floor_step(t.buy_price, f.tick)
+        for _ in range(int(self.s.MAX_REPRICE_ATTEMPTS)):
+            if price <= 0:
+                return False
+            qty = floor_step(t.order_value / price, f.step)
+            if qty < f.min_qty:
+                qty = f.min_qty
+            if qty * price < f.min_notional:
+                qty = ceil_step(f.min_notional / price, f.step)
+            cid = self.next_cid("BB" if t.kind == "BOTTOM" else "GB", t)
+            try:
+                r = self.ex.place("BUY", fmt(price, f.tick), fmt(qty, f.step), cid)
+            except OrderRejected as e:
+                if e.would_take:  # إعادة تسعير بـ Tick واحد نحو الأسفل
+                    self.bid, self.ask = self.ex.book()
+                    price = min(price - f.tick, floor_step(self.bid, f.tick))
+                    continue
+                self.last_error = f"BUY #{t.id}: {e}"
+                log.warning(self.last_error)
+                return False
+            t.order_id, t.client_id, t.buy_price, t.status = r["orderId"], cid, price, BUY_OPEN
+            return True
+        return False
+
+    def place_sell(self, t):
+        t.status = SELL_PENDING
+        if not self.can_sell():
+            return False
+        f = self.f
+        qty = floor_step(t.qty, f.step)
+        price = ceil_step(t.sell_price, f.tick)
+        if qty < f.min_qty or qty * price < f.min_notional:
+            log.warning("Trade #%s qty %s below exchange minimum — dropped as dust", t.id, qty)
+            self.trades.remove(t)
+            return False
+        tag = "ST" if t.stuck else ("BS" if t.kind == "BOTTOM" else "GS")
+        for _ in range(int(self.s.MAX_REPRICE_ATTEMPTS)):
+            cid = self.next_cid(tag, t)
+            try:
+                r = self.ex.place("SELL", fmt(price, f.tick), fmt(qty, f.step), cid)
+            except OrderRejected as e:
+                if e.would_take:  # إعادة تسعير بـ Tick واحد نحو الأعلى
+                    self.bid, self.ask = self.ex.book()
+                    price = max(price + f.tick, ceil_step(self.ask, f.tick))
+                    continue
+                self.last_error = f"SELL #{t.id}: {e}"
+                log.warning(self.last_error)
+                return False
+            t.order_id, t.client_id, t.sell_price, t.status = r["orderId"], cid, price, SELL_OPEN
+            return True
+        return False
+
+    def _cancel(self, t):
+        """يلغي أمر الصفقة. يعيد 'FILLED' إذا نُفّذ قبل الإلغاء (وتمت معالجته)."""
+        oid = t.order_id
+        if oid is None:
+            return "NONE"
+        status, exec_qty = self.ex.cancel(oid)
+        if status == "FILLED":
+            o = self.ex.get_order(oid)
+            self.ex.forget(oid)
+            self.on_filled(t, o)
+            return "FILLED"
+        self.ex.forget(oid)
+        was_buy = t.status == BUY_OPEN
+        t.order_id, t.client_id = None, ""
+        t.status = BUY_PENDING if was_buy else SELL_PENDING
+        if exec_qty > 0:
+            if was_buy:  # تنفيذ جزئي لأمر شراء → صفقة مستقلة تُباع ثم تُغلق
+                fr = self.new_trade(t.kind, t.buy_price, exec_qty * t.buy_price, fragment=True)
+                fr.qty, fr.cost = self.net_qty(exec_qty), exec_qty * t.buy_price
+                fr.sell_price = ceil_step(t.buy_price * (ONE + self.step_pct(t.kind)), self.f.tick)
+                self.place_sell(fr)
+            else:
+                self.close_cycle(t, exec_qty, t.sell_price)
+        return "CANCELED"
+
+    # ---------------- التنفيذ والدورات ----------------
+    def sync_orders(self):
+        tracked = [t for t in self.trades if t.order_id is not None and t.status in (BUY_OPEN, SELL_OPEN)]
+        if not tracked:
+            return
+        open_ids = self.ex.open_order_ids()
+        for t in tracked:
+            if t not in self.trades or t.order_id in open_ids:
+                continue
+            oid = t.order_id
+            o = self.ex.get_order(oid)
+            st = o["status"]
+            if st == "FILLED":
+                self.ex.forget(oid)
+                self.on_filled(t, o)
+            elif st in ("CANCELED", "EXPIRED", "REJECTED", "EXPIRED_IN_MATCH"):
+                self.ex.forget(oid)
+                log.warning("Order %s for trade #%s was %s externally", oid, t.id, st)
+                was_buy = t.status == BUY_OPEN
+                if was_buy and o["executedQty"] > 0:
+                    self.on_filled(t, {**o, "status": "FILLED"})
+                    continue
+                t.order_id = None
+                t.status = BUY_PENDING if was_buy else SELL_PENDING
+                if not was_buy and o["executedQty"] > 0:
+                    self.close_cycle(t, o["executedQty"], t.sell_price)
+
+    def on_filled(self, t, o):
+        price, qty = D(o["price"]), D(o["executedQty"])
+        t.order_id, t.client_id = None, ""
+        if t.status == BUY_OPEN:
+            t.buy_price, t.cost = price, price * qty
+            t.qty = self.net_qty(qty)
+            t.sell_price = ceil_step(price * (ONE + self.step_pct(t.kind)), self.f.tick)
+            t.status = SELL_PENDING
+            log.info("BUY  filled #%s %s @ %s → sell @ %s", t.id, qty, price, t.sell_price)
+            self.place_sell(t)
+        elif t.status == SELL_OPEN:
+            t.status = SELL_PENDING
+            self.close_cycle(t, qty, price)
+
+    def close_cycle(self, t, sold_qty, sell_price):
+        if t.qty <= 0:
+            return
+        frac = min(ONE, sold_qty / t.qty)
+        cost_part, offset_part = t.cost * frac, t.offset * frac
+        fee_cost = sold_qty * sell_price * (self.maker_fee or ZERO)
+        profit = sold_qty * sell_price - fee_cost - cost_part + offset_part
+        t.qty -= sold_qty
+        t.cost -= cost_part
+        t.offset -= offset_part
+        self.cycles += 1
+        if t.kind == "BOTTOM":
+            self.bottom_cycles += 1
+            self.bottom_profit_total += profit
+            self.offset_pool += profit  # أرباح القاع تذهب لصندوق التخفيض
+            label = "BOTTOM"
+        else:
+            self.grid_cycles += 1
+            self.realized += profit
+            self.compound_pending += profit
+            label = "STUCK" if t.stuck else "GRID"
+        log.info("SELL filled #%s [%s] %s @ %s  profit=%.4f", t.id, label, sold_qty, sell_price, profit)
+        if self.s.NOTIFY_EACH_CYCLE:
+            self.notify("info", f"دورة ربح {label}", f"#{t.id} ربح {profit:.3f}$ عند {sell_price}", True)
+        if t.stuck and t.qty < self.f.step:
+            self.notify("success", "تم بيع صفقة عالقة",
+                        f"الصفقة #{t.id} بيعت عند {sell_price} (صافي {profit:.2f}$)", True)
+
+        if t.qty >= self.f.step:  # تنفيذ جزئي — تبقى الكمية المتبقية
+            return
+        # اكتملت الدورة
+        was_stuck = t.stuck
+        self.stuck_alerted.discard(t.id)
+        if t.fragment or (t.kind == "BOTTOM" and (t.winding or not self.any_stuck())):
+            self.trades.remove(t)
+            return
+        t.qty = t.cost = t.offset = t.sell_price = ZERO
+        t.stuck = False
+        t.order_value = self.order_value(t.kind)
+        if was_stuck:  # الطبقة القديمة بعيدة — تعود تحت السعر الحالي
+            t.buy_price = self.free_level(t.kind, self.bid)
+        self.place_buy(t)
+
+    def free_level(self, kind, ref):
+        """أعلى مستوى شاغر تحت السعر المرجعي بخطوة واحدة على الأقل."""
+        step = self.step_pct(kind)
+        taken = [x.buy_price for x in self.trades if x.kind == kind and x.status in (BUY_OPEN, BUY_PENDING)]
+        level = floor_step(ref * (ONE - step), self.f.tick)
+        for _ in range(500):
+            if all(abs(level - p) > level * step / 2 for p in taken):
+                return level
+            level = floor_step(level * (ONE - step), self.f.tick)
+        return level
+
+    # ---------------- بناء الشبكة ----------------
+    def init_grid(self):
+        bid = self.bid
+        step, ov = self.step_pct("GRID"), self.order_value("GRID")
+        for i in range(1, int(self.s.GRID_LAYERS) + 1):
+            price = floor_step(bid * (ONE - step) ** i, self.f.tick)
+            t = self.new_trade("GRID", price, ov)
+            self.place_buy(t)
+            time.sleep(0.05)
+        self.initialized = True
+        self.started_at = time.time()
+        log.info("Grid initialized: %s layers, order value %.2f", self.s.GRID_LAYERS, ov)
+        self.notify("success", "تم إطلاق الشبكة",
+                    f"{self.symbol}: {self.s.GRID_LAYERS} طبقة × {ov:.2f}$ "
+                    f"({'محاكاة' if self.dry_run else 'حقيقي'})", True)
+
+    def sync_layer_count(self):
+        """يطابق عدد الطبقات مع الإعدادات بعد تعديل GRID_LAYERS أو ACTIVE_CAPITAL."""
+        if not self.initialized or self.control != RUNNING:
+            return
+        target = int(self.s.GRID_LAYERS) + int(self.extra_layers)
+        slots = self.slots("GRID")
+        step = self.step_pct("GRID")
+        while len(slots) < target:
+            lowest = min((t.buy_price for t in slots if not t.stuck), default=self.bid)
+            t = self.new_trade("GRID", floor_step(lowest * (ONE - step), self.f.tick), self.order_value())
+            self.place_buy(t)
+            slots.append(t)
+        while len(slots) > target:
+            cands = [t for t in slots if t.status in (BUY_OPEN, BUY_PENDING)]
+            if not cands:
+                break
+            low = min(cands, key=lambda x: x.buy_price)
+            if low.status == BUY_OPEN and self._cancel(low) == "FILLED":
+                slots = self.slots("GRID")
+                continue
+            self.trades.remove(low)
+            slots.remove(low)
+
+    # ---------------- التتبع الصاعد ----------------
+    def trail(self, kind):
+        step = self.step_pct(kind)
+        for _ in range(10):
+            slots = self.slots(kind, include_stuck=False)
+            if not slots:
+                return
+            top = max(t.buy_price for t in slots)
+            new_level = floor_step(top * (ONE + step), self.f.tick)
+            if new_level <= top:
+                new_level = top + self.f.tick
+            if self.bid < new_level * (ONE + step):
+                return
+            cands = [t for t in slots if t.status in (BUY_OPEN, BUY_PENDING)]
+            if not cands:
+                return
+            low = min(cands, key=lambda x: x.buy_price)
+            if low.buy_price >= new_level:
+                return
+            if low.status == BUY_OPEN and self._cancel(low) == "FILLED":
+                continue
+            low.buy_price, low.order_value = new_level, self.order_value(kind)
+            self.place_buy(low)
+            log.info("Trail-up [%s] #%s → %s", kind, low.id, new_level)
+
+    # ---------------- الدمج الذكي ----------------
+    def classify_stuck(self, mid):
+        thr = mid * (ONE + D(self.s.STUCK_DISTANCE_PERCENT) / HUNDRED)
+        for t in list(self.trades):
+            if t.kind != "GRID" or t.stuck or t.status not in (SELL_OPEN, SELL_PENDING):
+                continue
+            if t.sell_price >= thr:
+                t.stuck = True
+                dist = (t.sell_price / mid - ONE) * HUNDRED
+                log.warning("Trade #%s classified STUCK (target %s, %.2f%% above price)", t.id, t.sell_price, dist)
+                if t.id not in self.stuck_alerted:
+                    self.stuck_alerted.add(t.id)
+                    self.notify("warning", "صفقة عالقة",
+                                f"#{t.id} هدفها {t.sell_price} أعلى من السعر بـ {dist:.1f}%", True)
+                if t.status == SELL_OPEN and self.can_sell():  # إعادة وسم الأمر بـ ST
+                    if self._cancel(t) != "FILLED" and t in self.trades:
+                        self.place_sell(t)
+
+    def manage_bottom(self):
+        stuck = self.any_stuck()
+        live = self.slots("BOTTOM")
+        if stuck and self.control == RUNNING:
+            if not live and not self.fee_frozen and int(self.s.BOTTOM_LAYERS) > 0:
+                alloc = min(D(self.s.RESERVE_CAPITAL) * D(self.s.BOTTOM_RESERVE_PERCENT) / HUNDRED,
+                            D(self.s.RESERVE_CAPITAL) - self.reserve_in_use)
+                if alloc > 0:
+                    n = int(self.s.BOTTOM_LAYERS)
+                    ov, step = alloc / D(n), self.step_pct("BOTTOM")
+                    for i in range(1, n + 1):
+                        t = self.new_trade("BOTTOM", floor_step(self.bid * (ONE - step) ** i, self.f.tick), ov)
+                        self.place_buy(t)
+                    self.reserve_in_use += alloc
+                    self.notify("info", "فتح شبكة القاع",
+                                f"{n} طبقات × {ov:.2f}$ من الاحتياطي بفارق {self.s.BOTTOM_STEP_PERCENT}%", True)
+            else:
+                self.trail("BOTTOM")
+        elif not stuck:
+            for b in live:
+                if b.status in (BUY_OPEN, BUY_PENDING):
+                    if b.status == BUY_OPEN and self._cancel(b) == "FILLED":
+                        b.winding = True
+                        continue
+                    if b in self.trades and b.status == BUY_PENDING:
+                        self.trades.remove(b)
+                else:
+                    b.winding = True
+            if self.offset_pool > 0:  # لا عالقة → أرباح الصندوق تصبح أرباحاً محققة
+                self.realized += self.offset_pool
+                self.compound_pending += self.offset_pool
+                log.info("Offset pool %.4f moved to realized profit", self.offset_pool)
+                self.offset_pool = ZERO
+            if not any(t.kind == "BOTTOM" for t in self.trades):
+                self.reserve_in_use = ZERO
+
+    def apply_offset(self):
+        if self.offset_pool < D(self.s.OFFSET_MIN_APPLY) or not self.can_sell():
+            return
+        m = D(self.s.STUCK_EXIT_PROFIT_PERCENT) / HUNDRED
+        floor_px = ceil_step(self.ask, self.f.tick)
+        stuck = sorted([t for t in self.trades if t.stuck and t.qty > 0 and t.status in (SELL_OPEN, SELL_PENDING)],
+                       key=lambda x: x.buy_price, reverse=True)  # الأغلى أولاً
+        for t in stuck:
+            if self.offset_pool < D(self.s.OFFSET_MIN_APPLY):
+                break
+            room = t.cost - floor_px * t.qty / (ONE + m) - t.offset
+            if room <= 0:
+                continue
+            use = min(self.offset_pool, room)
+            t.offset += use
+            self.offset_pool -= use
+            self.offset_used_total += use
+            new_sell = max(ceil_step((t.cost - t.offset) * (ONE + m) / t.qty, self.f.tick), floor_px)
+            log.info("Offset %.4f applied to stuck #%s: sell %s → %s", use, t.id, t.sell_price, new_sell)
+            if new_sell < t.sell_price:
+                if t.status == SELL_OPEN and self._cancel(t) == "FILLED":
+                    continue
+                if t in self.trades:
+                    t.sell_price = new_sell
+                    self.place_sell(t)
+
+    # ---------------- الاستثمار التراكمي ----------------
+    def compound(self):
+        if self.any_stuck() or self.control != RUNNING or self.compound_pending <= 0:
+            return
+        mode = str(self.s.COMPOUND_MODE).upper()
+        if mode == "LAYERS":
+            ov, step = self.order_value("GRID"), self.step_pct("GRID")
+            while self.compound_pending >= ov:
+                lowest = min((t.buy_price for t in self.slots("GRID", False)), default=self.bid)
+                t = self.new_trade("GRID", floor_step(lowest * (ONE - step), self.f.tick), ov)
+                self.place_buy(t)
+                self.extra_layers += 1
+                self.compound_pending -= ov
+                self.notify("success", "استثمار تراكمي", f"أُضيفت طبقة حماية جديدة #{t.id} عند {t.buy_price}", True)
+        elif mode == "SIZE" and self.compound_pending >= D(self.s.COMPOUND_SIZE_MIN):
+            self.capital_bonus += self.compound_pending
+            self.compound_pending = ZERO
+            log.info("Compound SIZE: order value now %.4f", self.order_value())
+
+    # ---------------- درع الرسوم ----------------
+    def check_fee(self, force=False):
+        if not force and time.time() - self.last_fee_check < float(self.s.FEE_CHECK_INTERVAL_SEC):
+            return
+        self.last_fee_check = time.time()
+        try:
+            fee = self.ex.maker_fee()
+        except Exception as e:
+            log.warning("Fee check error: %s", e)
+            return
+        if fee is None:
+            if not self.fee_unknown_warned:
+                self.fee_unknown_warned = True
+                log.warning("Maker fee unknown (no API keys in dry-run) — assumed 0")
+            return
+        self.maker_fee = fee
+        if fee > 0 and not self.fee_frozen:
+            self.fee_frozen = True
+            self.notify("danger", "⚠ درع الرسوم: تجميد الشراء",
+                        f"عمولة Maker على {self.symbol} أصبحت {fee * 100:.4f}%. أوقفت أوامر الشراء الجديدة.", True)
+            if self.s.CANCEL_BUYS_ON_FEE_CHANGE:
+                for t in list(self.trades):
+                    if t.status == BUY_OPEN:
+                        self._cancel(t)
+        elif fee == 0 and self.fee_frozen:
+            self.fee_frozen = False
+            self.notify("success", "درع الرسوم: رفع التجميد", "عادت عمولة Maker إلى 0%. استؤنف الشراء.", True)
+
+    # ---------------- التحكم ----------------
+    def startup(self):
+        self.f = parse_filters(self.ex.symbol_info())
+        self.bid, self.ask = self.ex.book()
+        self.check_fee(force=True)
+        if not self.ex.paper:
+            known = {t.order_id for t in self.trades if t.order_id}
+            mine = [o for o in self.ex.open_orders_raw()
+                    if str(o.get("clientOrderId", "")).startswith(self.s.ORDER_TAG) and int(o["orderId"]) not in known]
+            if mine:
+                self.notify("warning", "أوامر غير معروفة",
+                            f"{len(mine)} أمر بوسم البوت غير مسجّل في الحالة — لم يُلمس.", False)
+        log.info("Engine ready: %s %s | trades=%d", self.symbol, "DRY" if self.dry_run else "LIVE", len(self.trades))
+
+    def set_control(self, state):
+        prev, self.control = self.control, state
+        if state == STOPPED and prev != STOPPED:
+            self.cancel_all()
+        if state == RUNNING and prev != RUNNING and self.initialized:
+            self.sync_layer_count()
+
+    def cancel_all(self):
+        n = 0
+        for t in list(self.trades):
+            if t.order_id is not None and t in self.trades:
+                self._cancel(t)
+                n += 1
+        log.info("Cancelled %d bot orders", n)
+        return n
+
+    def place_pending(self, limit=20):
+        n = 0
+        for t in list(self.trades):
+            if n >= limit:
+                break
+            if t not in self.trades:
+                continue
+            if t.status == BUY_PENDING and self.can_buy():
+                self.place_buy(t)
+                n += 1
+            elif t.status == SELL_PENDING and self.can_sell():
+                self.place_sell(t)
+                n += 1
+
+    def step(self):
+        self.bid, self.ask = self.ex.book()
+        if self.ex.paper:
+            self.ex.simulate(self.bid, self.ask)
+        mid = (self.bid + self.ask) / 2
+        if self.control == STOPPED:
+            self._record_history(mid)
+            return
+        self.check_fee()
+        self.sync_orders()
+        self.classify_stuck(mid)
+        if self.control == RUNNING:
+            if not self.initialized:
+                self.init_grid()
+            self.manage_bottom()
+            self.trail("GRID")
+            self.compound()
+        self.apply_offset()
+        self.place_pending()
+        self._record_history(mid)
+
+    # ---------------- لوحة المتابعة ----------------
+    def _balances(self):
+        if time.time() - self.last_balance_at > 30 or self.ex.paper:
+            try:
+                self.last_balance = self.ex.balances(self.f)
+                self.last_balance_at = time.time()
+            except Exception as e:
+                log.warning("Balance fetch failed: %s", e)
+        return self.last_balance
+
+    def _record_history(self, mid):
+        now = time.time()
+        if self.history and now - self.history[-1][0] < float(self.s.HISTORY_POINT_MINUTES) * 60:
+            return
+        base, quote = self._balances()
+        self.history.append([int(now), float(self.realized + self.offset_pool), float(quote + base * mid)])
+        self.history = self.history[-500:]
+
+    def snapshot(self):
+        mid = (self.bid + self.ask) / 2 if self.ask else ZERO
+        base, quote = self._balances()
+        base_val = base * mid
+        equity = quote + base_val
+        if self.start_equity is None and equity > 0:
+            self.start_equity = equity
+        positions = [t for t in self.trades if t.qty > 0]
+        unrealized = sum((t.qty * mid - (t.cost - t.offset) for t in positions), ZERO)
+        stuck = sorted([t for t in self.trades if t.stuck], key=lambda x: x.buy_price, reverse=True)
+
+        def ladder(cond, attr):
+            return sorted(float(getattr(t, attr)) for t in self.trades if cond(t))[:80]
+
+        return {
+            "symbol": self.symbol, "mode": "DRY" if self.dry_run else "LIVE", "control": self.control,
+            "base_asset": self.f.base if self.f else "", "quote_asset": self.f.quote if self.f else "",
+            "price": float(mid), "bid": float(self.bid), "ask": float(self.ask),
+            "realized": float(self.realized), "cycles": self.cycles,
+            "grid_cycles": self.grid_cycles, "bottom_cycles": self.bottom_cycles,
+            "bottom_profit_total": float(self.bottom_profit_total),
+            "offset_pool": float(self.offset_pool), "offset_used": float(self.offset_used_total),
+            "compound_pending": float(self.compound_pending), "capital_bonus": float(self.capital_bonus),
+            "extra_layers": self.extra_layers, "order_value": float(self.order_value()),
+            "profit_per_cycle": float(self.order_value() * self.step_pct("GRID")),
+            "layers": len(self.slots("GRID")), "reserve_in_use": float(self.reserve_in_use),
+            "open_buys": sum(1 for t in self.trades if t.status == BUY_OPEN),
+            "open_sells": sum(1 for t in self.trades if t.status == SELL_OPEN),
+            "pending": sum(1 for t in self.trades if t.status in (BUY_PENDING, SELL_PENDING)),
+            "stuck_count": len(stuck),
+            "unrealized": float(unrealized), "equity": float(equity),
+            "start_equity": float(self.start_equity or 0),
+            "base_balance": float(base), "quote_balance": float(quote),
+            "base_ratio": float(base_val / equity * HUNDRED) if equity > 0 else 0.0,
+            "fee": {"maker": None if self.maker_fee is None else float(self.maker_fee),
+                    "frozen": self.fee_frozen, "checked_at": int(self.last_fee_check)},
+            "stuck": [{"id": t.id, "buy": float(t.buy_price), "sell": float(t.sell_price), "qty": float(t.qty),
+                       "offset": float(t.offset),
+                       "dist": float((t.sell_price / mid - ONE) * HUNDRED) if mid else 0} for t in stuck[:15]],
+            "ladder": {
+                "buys": ladder(lambda t: t.kind == "GRID" and t.status in (BUY_OPEN, BUY_PENDING), "buy_price"),
+                "sells": ladder(lambda t: t.kind == "GRID" and not t.stuck and t.qty > 0, "sell_price"),
+                "stuck": ladder(lambda t: t.stuck, "sell_price"),
+                "bottom_buys": ladder(lambda t: t.kind == "BOTTOM" and t.status in (BUY_OPEN, BUY_PENDING), "buy_price"),
+                "bottom_sells": ladder(lambda t: t.kind == "BOTTOM" and t.qty > 0, "sell_price"),
+            },
+            "history": self.history[-200:],
+            "started_at": int(self.started_at), "last_error": self.last_error,
+        }
+
+    def console_dashboard(self):
+        s = self.snapshot()
+        lines = [
+            "=" * 64,
+            f" {s['symbol']} | {s['mode']} | {s['control']} | {time.strftime('%Y-%m-%d %H:%M:%S')}",
+            f" Price      : {s['bid']} / {s['ask']}",
+            f" Realized   : {s['realized']:.4f} $   Cycles: {s['cycles']} (grid {s['grid_cycles']}, bottom {s['bottom_cycles']})",
+            f" Order value: {s['order_value']:.2f} $  (~{s['profit_per_cycle']:.4f} $/cycle)  Layers: {s['layers']} (+{s['extra_layers']})",
+            f" Offset pool: {s['offset_pool']:.4f} $  used: {s['offset_used']:.4f} $  Reserve in use: {s['reserve_in_use']:.2f} $",
+            f" Orders     : buys {s['open_buys']} | sells {s['open_sells']} | pending {s['pending']} | STUCK {s['stuck_count']}",
+            f" Equity     : {s['equity']:.2f} $  Unrealized: {s['unrealized']:.2f} $  Coin share: {s['base_ratio']:.1f}%",
+            f" Fee guard  : maker={s['fee']['maker']}  {'FROZEN' if s['fee']['frozen'] else 'OK'}",
+        ]
+        for x in s["stuck"][:5]:
+            lines.append(f"   STUCK #{x['id']}: buy {x['buy']} → sell {x['sell']} (+{x['dist']:.1f}%) offset {x['offset']:.3f}")
+        lines.append("=" * 64)
+        print("\n".join(lines), flush=True)

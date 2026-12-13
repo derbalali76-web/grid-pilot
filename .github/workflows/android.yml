@@ -1,0 +1,86 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # إعدادات Firebase تُحقن من أسرار المستودع (Settings → Secrets → Actions)
+      - name: Inject Firebase web config
+        env:
+          FIREBASE_CONFIG_JS: ${{ secrets.FIREBASE_CONFIG_JS }}
+        run: |
+          if [ -n "$FIREBASE_CONFIG_JS" ]; then
+            printf '%s\n' "$FIREBASE_CONFIG_JS" > www/firebase-config.js
+            echo "Firebase config injected"
+          else
+            echo "No FIREBASE_CONFIG_JS secret → app will open in demo mode"
+          fi
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Add Android platform
+        run: npx cap add android
+
+      - name: Push notifications setup
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            echo "google-services.json added (native push enabled)"
+          else
+            echo "No GOOGLE_SERVICES_JSON → removing native push plugin to avoid crashes"
+            npm uninstall @capacitor/push-notifications
+          fi
+
+      - name: App icons
+        continue-on-error: true
+        run: npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#0B0F17' --splashBackgroundColor '#0B0F17'
+
+      - name: Sync
+        run: npx cap sync android
+
+      - name: Build APK
+        working-directory: app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../../GridPilot.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GridPilot-apk
+          path: GridPilot.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: Grid Pilot APK (latest build)
+          body: "APK جاهز للتثبيت — حمّله من الهاتف وثبّته (اسمح بالتثبيت من مصادر غير معروفة)."
+          files: GridPilot.apk
+          make_latest: true
