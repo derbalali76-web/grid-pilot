@@ -266,5 +266,51 @@
    "RESPACE_ON_REGIME": true,
    "RECENTER_AFTER_HOURS": 72
   }
+ },
+ "HL1": {
+  "title": "0.20% + حماية عند خسارة 1.5% من رأس المال",
+  "settings": {
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 1.5
+  }
+ },
+ "HL2": {
+  "title": "0.20% + حماية عند خسارة 3%",
+  "settings": {
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 3
+  }
+ },
+ "HL3": {
+  "title": "0.20% + حماية عند خسارة 5%",
+  "settings": {
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 5
+  }
+ },
+ "HL4": {
+  "title": "0.20% + تدرج 5% + حماية عند خسارة 3%",
+  "settings": {
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 3,
+   "GRID_TIER_GROWTH": 1.05
+  }
+ },
+ "HL5": {
+  "title": "0.20% + حماية عند 3% + رفع عند +4%",
+  "settings": {
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 3,
+   "HEDGE_RELEASE_PERCENT": 4
+  }
+ },
+ "HL6": {
+  "title": "0.20% + حماية عند 3% + إعادة تمركز 72 ساعة",
+  "settings": {
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 3,
+   "RECENTER_ENABLED": true,
+   "RECENTER_AFTER_HOURS": 72
+  }
  }
 }

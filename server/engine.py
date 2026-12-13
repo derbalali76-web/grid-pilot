@@ -949,11 +949,20 @@ class Engine:
         if not self.hedge_on:
             if not getattr(self.s, "HEDGE_ENABLED", False) or inventory <= 0:
                 return
-            slots = [t.buy_price for t in self.trades if t.kind == "GRID" and not t.fragment]
-            if not slots:
-                return
-            trigger = min(slots) * (ONE - D(self.s.HEDGE_TRIGGER_PERCENT) / HUNDRED)
-            if mid < trigger:
+            max_loss_pct = D(getattr(self.s, "HEDGE_MAX_LOSS_PERCENT", 0) or 0)
+            if max_loss_pct > 0:
+                # التفعيل بحد خسارة: الخسارة غير المحققة في العملات المملوكة ≥ نسبة من رأس المال
+                capital = D(self.s.ACTIVE_CAPITAL) + D(self.s.RESERVE_CAPITAL)
+                loss = sum(((t.cost - t.offset) - t.qty * mid for t in self.trades if t.qty > 0), ZERO)
+                fire = loss >= capital * max_loss_pct / HUNDRED
+                trigger = mid
+            else:
+                slots = [t.buy_price for t in self.trades if t.kind == "GRID" and not t.fragment]
+                if not slots:
+                    return
+                trigger = min(slots) * (ONE - D(self.s.HEDGE_TRIGGER_PERCENT) / HUNDRED)
+                fire = mid < trigger
+            if fire:
                 try:
                     h.set_short(inventory, mid)
                 except Exception as e:
