@@ -6,6 +6,7 @@ on:
       start: { description: "Start month (YYYY-MM)", default: "2025-01" }
       end:   { description: "End month (YYYY-MM)",   default: "2026-11" }
       symbol: { description: "Price source symbol", default: "SOLUSDT" }
+      configs: { description: "Configs JSON list", default: '["G","H","I","J","K","L"]' }
   push:
     branches: [main]
     paths: ["backtest/configs.json", "backtest/backtest.py"]
@@ -19,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        config: [G, H, I, J, K, L]
+        config: ${{ fromJSON(inputs.configs || '["G","H","I","J","K","L"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -47,11 +48,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: collected }
       - name: Aggregate
-        run: python backtest/aggregate.py collected
+        run: python backtest/aggregate.py collected ${{ inputs.symbol || 'SOLUSDT' }}
       - name: Commit results
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add backtest/results/results.json
+          git add backtest/results/
           git commit -m "Backtest results" || echo "nothing to commit"
           git pull --rebase -q && git push
