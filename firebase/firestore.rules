@@ -2,7 +2,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // ضع هنا الـ UID الخاص بحسابك (Authentication → Users)
-    function isOwner() { return request.auth != null && request.auth.uid == "PUT_YOUR_UID_HERE"; }
+    function isOwner() { return request.auth != null && request.auth.uid == "gSK9pjkc0AfnQzzmy8LH6NqwHj43"; }
 
     match /bots/{botId} {
       // الحالة الحية: للقراءة فقط من الهاتف (البوت يكتب عبر Admin SDK)
