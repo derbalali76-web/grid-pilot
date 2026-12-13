@@ -1,0 +1,57 @@
+name: Backtest strategy
+
+on:
+  workflow_dispatch:
+    inputs:
+      start: { description: "Start month (YYYY-MM)", default: "2025-01" }
+      end:   { description: "End month (YYYY-MM)",   default: "2026-11" }
+      symbol: { description: "Price source symbol", default: "SOLUSDT" }
+  push:
+    branches: [main]
+    paths: ["backtest/configs.json", "backtest/backtest.py"]
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [A, B, C, D, E, F]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/cache@v4
+        with:
+          path: backtest/.cache
+          key: klines-${{ inputs.symbol || 'SOLUSDT' }}-${{ inputs.start || '2025-01' }}-${{ inputs.end || '2026-11' }}
+      - name: Backtest ${{ matrix.config }}
+        run: |
+          python backtest/backtest.py --config ${{ matrix.config }} \
+            --symbol ${{ inputs.symbol || 'SOLUSDT' }} \
+            --start ${{ inputs.start || '2025-01' }} --end ${{ inputs.end || '2026-11' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: result-${{ matrix.config }}
+          path: backtest/out/result_${{ matrix.config }}.json
+
+  report:
+    needs: run
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: collected }
+      - name: Aggregate
+        run: python backtest/aggregate.py collected
+      - name: Commit results
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add backtest/results/results.json
+          git commit -m "Backtest results" || echo "nothing to commit"
+          git pull --rebase -q && git push

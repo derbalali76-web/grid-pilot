@@ -1,0 +1,241 @@
+# -*- coding: utf-8 -*-
+"""
+backtest.py — اختبار البوت على بيانات Binance التاريخية الحقيقية (شموع دقيقة واحدة)
+
+يستخدم نفس محرك البوت (server/engine.py) دون تعديل، مع ساعة محاكاة ودفتر أوامر افتراضي.
+كل شمعة دقيقة تُحوَّل إلى مسار سعري: صاعدة O→L→H→C ، هابطة O→H→L→C.
+التنفيذ متحفظ: أمر الشراء يُنفَّذ فقط إذا نزل السعر تحته (لا مجرد ملامسته)،
+والتذبذبات داخل الدقيقة الواحدة لا تُحتسب، لذلك النتائج أقل من الواقع غالباً لا أعلى.
+
+الاستخدام:
+  python backtest/backtest.py --config A --start 2025-01 --end 2026-11
+  python backtest/backtest.py --config A --csv data.csv      (ملف محلي)
+"""
+import argparse
+import csv
+import io
+import json
+import logging
+import os
+import sys
+import tempfile
+import time as _real_time
+import types
+import urllib.error
+import urllib.request
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "server"))
+import config as C  # noqa: E402
+import engine as E  # noqa: E402
+
+logging.getLogger("engine").setLevel(logging.ERROR)
+
+DATA_URL = "https://data.binance.vision/data/spot/monthly/klines/{s}/1m/{s}-1m-{m}.zip"
+CACHE = os.path.join(HERE, ".cache")
+
+
+# ----------------------------------------------------------------------
+# البيانات
+# ----------------------------------------------------------------------
+def months(start, end):
+    y, m = map(int, start.split("-"))
+    ey, em = map(int, end.split("-"))
+    while (y, m) <= (ey, em):
+        yield f"{y:04d}-{m:02d}"
+        m += 1
+        if m > 12:
+            y, m = y + 1, 1
+
+
+def load_month(symbol, month):
+    os.makedirs(CACHE, exist_ok=True)
+    path = os.path.join(CACHE, f"{symbol}-1m-{month}.zip")
+    if not os.path.exists(path):
+        url = DATA_URL.format(s=symbol, m=month)
+        print(f"  downloading {url}", flush=True)
+        try:
+            with urllib.request.urlopen(url, timeout=120) as r:
+                data = r.read()
+        except urllib.error.HTTPError as e:
+            print(f"  !! {month} not available ({e.code}) — skipped", flush=True)
+            return
+        with open(path, "wb") as fh:
+            fh.write(data)
+    with zipfile.ZipFile(path) as z:
+        with z.open(z.namelist()[0]) as fh:
+            for row in csv.reader(io.TextIOWrapper(fh)):
+                if not row or not row[0].isdigit():
+                    continue
+                yield parse_row(row)
+
+
+def parse_row(row):
+    ts = int(row[0])
+    if ts > 10 ** 14:  # منذ 2025 أرشيف Binance بالميكروثانية
+        ts //= 1000
+    return ts / 1000.0, float(row[1]), float(row[2]), float(row[3]), float(row[4])
+
+
+def load_csv(path):
+    with open(path) as fh:
+        for row in csv.reader(fh):
+            if row and row[0].isdigit():
+                yield parse_row(row)
+
+
+# ----------------------------------------------------------------------
+# بيئة المحاكاة
+# ----------------------------------------------------------------------
+class SimClock:
+    def __init__(self):
+        self.now = 0.0
+
+    def time(self):
+        return self.now
+
+    def sleep(self, s):
+        pass
+
+    def strftime(self, *a):
+        return _real_time.strftime(*a)
+
+
+class FeedClient:
+    """يحل محل Binance: يعطي السعر الحالي من البيانات التاريخية."""
+
+    def __init__(self, tick):
+        self.tick = tick
+        self.price = 0.0
+
+    def get_symbol_info(self, symbol):
+        return {"baseAsset": "SOL", "quoteAsset": "USD", "orderTypes": ["LIMIT", "LIMIT_MAKER"],
+                "filters": [{"filterType": "PRICE_FILTER", "tickSize": "0.01"},
+                            {"filterType": "LOT_SIZE", "stepSize": "0.001", "minQty": "0.001"},
+                            {"filterType": "NOTIONAL", "minNotional": "5"}]}
+
+    def get_orderbook_ticker(self, symbol):
+        p = round(self.price, 2)
+        return {"bidPrice": f"{p:.2f}", "askPrice": f"{p + self.tick:.2f}"}
+
+
+def make_settings(overrides):
+    s = types.SimpleNamespace(**{k: getattr(C, k) for k in dir(C) if k.isupper()})
+    s.HISTORY_POINT_MINUTES = 60
+    s.NOTIFY_EACH_CYCLE = False
+    s.DRY_RUN_SIMULATED_MAKER_FEE = None
+    for k, v in overrides.items():
+        setattr(s, k, v)
+    return s
+
+
+# ----------------------------------------------------------------------
+# التشغيل
+# ----------------------------------------------------------------------
+def run(cfg_name, cfg, candles, label=""):
+    clock = SimClock()
+    E.time = clock  # ساعة المحاكاة داخل المحرك
+    S = make_settings(cfg.get("settings", {}))
+    feed = FeedClient(0.01)
+    start_cap = float(S.ACTIVE_CAPITAL) + float(S.RESERVE_CAPITAL)
+    paper = {"quote": str(start_cap), "base": "0"}
+    tmp = tempfile.mkdtemp()
+    ex = E.PaperExchange(S.SYMBOL, paper, feed, None, None)
+    eng = E.Engine(S.SYMBOL, True, S, lambda *a, **k: None, exchange=ex, state_dir=tmp)
+    eng.paper = paper
+
+    series = []          # [ts, equity, realized+pool, stuck_count, base_ratio]
+    first_price = None
+    peak, max_dd, max_stuck = 0.0, 0.0, 0
+    stuck_minutes, minutes = 0, 0
+    last_sample = 0.0
+    started = False
+    t0 = _real_time.time()
+    n = 0
+
+    for ts, o, h, l, c in candles:
+        path = (l, h, c) if c >= o else (h, l, c)
+        if not started:
+            clock.now = ts
+            feed.price = o
+            first_price = o
+            eng.startup()
+            eng.control = E.RUNNING
+            started = True
+        for i, p in enumerate(path):
+            clock.now = ts + 15 * (i + 1)
+            feed.price = p
+            eng.step()
+        n += 1
+        minutes += 1
+        stuck_now = sum(1 for t in eng.trades if t.stuck)
+        if stuck_now:
+            stuck_minutes += 1
+        max_stuck = max(max_stuck, stuck_now)
+        if ts - last_sample >= 3600:
+            last_sample = ts
+            base, quote = ex.balances(eng.f)
+            eq = float(quote) + float(base) * c
+            peak = max(peak, eq)
+            max_dd = max(max_dd, (peak - eq) / peak * 100 if peak else 0)
+            series.append([int(ts), round(eq, 2), round(float(eng.realized + eng.offset_pool), 2),
+                           stuck_now, round(float(base) * c / eq * 100, 1) if eq else 0, round(c, 3)])
+        if n % 43200 == 0:
+            print(f"  [{cfg_name}{label}] {n // 1440} days, equity {series[-1][1]:.0f}, "
+                  f"{_real_time.time() - t0:.0f}s", flush=True)
+
+    base, quote = ex.balances(eng.f)
+    last_price = c
+    eq = float(quote) + float(base) * last_price
+    days = minutes / 1440
+    bh = start_cap * last_price / first_price
+    return {
+        "config": cfg_name, "title": cfg.get("title", cfg_name), "settings": cfg.get("settings", {}),
+        "days": round(days, 1), "start_capital": start_cap,
+        "first_price": first_price, "last_price": last_price,
+        "final_equity": round(eq, 2), "return_pct": round((eq / start_cap - 1) * 100, 2),
+        "buy_hold_equity": round(bh, 2), "buy_hold_pct": round((bh / start_cap - 1) * 100, 2),
+        "realized": round(float(eng.realized), 2), "offset_pool": round(float(eng.offset_pool), 2),
+        "bottom_profit": round(float(eng.bottom_profit_total), 2),
+        "cycles": eng.cycles, "grid_cycles": eng.grid_cycles, "bottom_cycles": eng.bottom_cycles,
+        "cycles_per_day": round(eng.cycles / days, 1) if days else 0,
+        "max_drawdown_pct": round(max_dd, 2), "max_stuck": max_stuck,
+        "stuck_time_pct": round(stuck_minutes / minutes * 100, 1) if minutes else 0,
+        "final_stuck": sum(1 for t in eng.trades if t.stuck),
+        "extra_layers": eng.extra_layers,
+        "final_coin_pct": round(float(base) * last_price / eq * 100, 1) if eq else 0,
+        "runtime_sec": round(_real_time.time() - t0),
+        "series": series,
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", required=True)
+    ap.add_argument("--configs", default=os.path.join(HERE, "configs.json"))
+    ap.add_argument("--symbol", default="SOLUSDT", help="مصدر الأسعار التاريخية")
+    ap.add_argument("--start", default="2025-01")
+    ap.add_argument("--end", default="2026-11")
+    ap.add_argument("--csv", help="ملف شموع محلي بدل التحميل")
+    ap.add_argument("--out", default=os.path.join(HERE, "out"))
+    a = ap.parse_args()
+
+    cfgs = json.load(open(a.configs, encoding="utf-8"))
+    cfg = cfgs[a.config]
+    if a.csv:
+        candles = load_csv(a.csv)
+    else:
+        candles = (row for m in months(a.start, a.end) for row in load_month(a.symbol, m))
+    print(f"Running config {a.config}: {cfg.get('title')}", flush=True)
+    res = run(a.config, cfg, candles)
+    res.update({"symbol": a.symbol, "period": f"{a.start} → {a.end}" if not a.csv else a.csv})
+    os.makedirs(a.out, exist_ok=True)
+    with open(os.path.join(a.out, f"result_{a.config}.json"), "w", encoding="utf-8") as fh:
+        json.dump(res, fh, ensure_ascii=False)
+    summary = {k: v for k, v in res.items() if k != "series"}
+    print(json.dumps(summary, ensure_ascii=False, indent=1))
+
+
+if __name__ == "__main__":
+    main()

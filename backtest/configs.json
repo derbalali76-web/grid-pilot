@@ -1,0 +1,8 @@
+{
+  "A": {"title": "الإعدادات الحالية: 32 طبقة × 0.20%", "settings": {}},
+  "B": {"title": "فارق أوسع: 32 طبقة × 0.40%", "settings": {"GRID_STEP_PERCENT": 0.40}},
+  "C": {"title": "فارق واسع: 32 طبقة × 0.70%", "settings": {"GRID_STEP_PERCENT": 0.70}},
+  "D": {"title": "طبقات أكثر: 64 طبقة × 0.20%", "settings": {"GRID_LAYERS": 64}},
+  "E": {"title": "عمق كبير: 64 طبقة × 0.40%", "settings": {"GRID_LAYERS": 64, "GRID_STEP_PERCENT": 0.40}},
+  "F": {"title": "الحالية دون استثمار تراكمي", "settings": {"COMPOUND_MODE": "OFF"}}
+}
