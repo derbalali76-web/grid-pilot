@@ -20,6 +20,11 @@ import urllib.request
 import config as C
 import engine as E
 
+try:  # طرفية Windows: طباعة العربية دون أخطاء
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 os.chdir(BASE_DIR)
 
