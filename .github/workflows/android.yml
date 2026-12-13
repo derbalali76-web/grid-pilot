@@ -64,12 +64,34 @@ jobs:
       - name: Sync
         run: npx cap sync android
 
-      - name: Build APK
+      - name: Version number (يزداد مع كل بناء حتى يقبل Android التحديث)
         working-directory: app/android
         run: |
+          sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/" app/build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"1.0.${{ github.run_number }}\"/" app/build.gradle
+          grep -E "versionCode|versionName" app/build.gradle
+
+      - name: Build signed APK (مفتاح ثابت → التحديث فوق النسخة القديمة)
+        working-directory: app/android
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../../GridPilot.apk
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ]; then
+            ./gradlew assembleRelease --no-daemon
+            echo "$KS_B64" | base64 -d > /tmp/gridpilot.p12
+            BT=$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)
+            $BT/zipalign -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk /tmp/aligned.apk
+            $BT/apksigner sign --ks /tmp/gridpilot.p12 --ks-type PKCS12 --ks-key-alias gridpilot \
+              --ks-pass env:KS_PASS --key-pass env:KS_PASS --out ../../GridPilot.apk /tmp/aligned.apk
+            $BT/apksigner verify --print-certs ../../GridPilot.apk | head -3
+            rm -f /tmp/gridpilot.p12
+          else
+            echo "::warning::No signing secrets — building debug APK (each build needs uninstall)"
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk ../../GridPilot.apk
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -81,6 +103,6 @@ jobs:
         with:
           tag_name: apk-latest
           name: Grid Pilot APK (latest build)
-          body: "APK جاهز للتثبيت — حمّله من الهاتف وثبّته (اسمح بالتثبيت من مصادر غير معروفة)."
+          body: "Grid Pilot 1.0.${{ github.run_number }} — نسخة موقّعة بمفتاح ثابت: تُثبَّت فوق النسخة السابقة مباشرة."
           files: GridPilot.apk
           make_latest: true
