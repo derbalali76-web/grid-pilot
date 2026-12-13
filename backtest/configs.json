@@ -148,5 +148,67 @@
    "GRID_TIER_GROWTH": 1.08,
    "HEDGE_ENABLED": true
   }
+ },
+ "Y1": {
+  "title": "متكيف ×0.3 + تدرج 5% + إعادة توزيع + حماية",
+  "settings": {
+   "ADAPTIVE_STEP": true,
+   "RESPACE_ON_REGIME": true,
+   "HEDGE_ENABLED": true,
+   "ATR_MULT": 0.3,
+   "GRID_TIER_GROWTH": 1.05
+  }
+ },
+ "Y2": {
+  "title": "متكيف ×0.3 + تدرج 8% + إعادة توزيع + حماية",
+  "settings": {
+   "ADAPTIVE_STEP": true,
+   "RESPACE_ON_REGIME": true,
+   "HEDGE_ENABLED": true,
+   "ATR_MULT": 0.3,
+   "GRID_TIER_GROWTH": 1.08
+  }
+ },
+ "Y3": {
+  "title": "متكيف ×0.2 + تدرج 5% + إعادة توزيع + حماية",
+  "settings": {
+   "ADAPTIVE_STEP": true,
+   "RESPACE_ON_REGIME": true,
+   "HEDGE_ENABLED": true,
+   "ATR_MULT": 0.2,
+   "GRID_TIER_GROWTH": 1.05
+  }
+ },
+ "Y4": {
+  "title": "متكيف ×0.5 + تدرج 5% + إعادة توزيع + حماية",
+  "settings": {
+   "ADAPTIVE_STEP": true,
+   "RESPACE_ON_REGIME": true,
+   "HEDGE_ENABLED": true,
+   "ATR_MULT": 0.5,
+   "GRID_TIER_GROWTH": 1.05
+  }
+ },
+ "Y5": {
+  "title": "متكيف ×0.3 + تدرج 5% + إعادة توزيع دون حماية",
+  "settings": {
+   "ADAPTIVE_STEP": true,
+   "RESPACE_ON_REGIME": true,
+   "HEDGE_ENABLED": false,
+   "ATR_MULT": 0.3,
+   "GRID_TIER_GROWTH": 1.05
+  }
+ },
+ "Y6": {
+  "title": "متكيف ×0.3 + تدرج 5% + إعادة توزيع + حماية عند 5%",
+  "settings": {
+   "ADAPTIVE_STEP": true,
+   "RESPACE_ON_REGIME": true,
+   "HEDGE_ENABLED": true,
+   "ATR_MULT": 0.3,
+   "GRID_TIER_GROWTH": 1.05,
+   "HEDGE_TRIGGER_PERCENT": 5,
+   "HEDGE_RELEASE_PERCENT": 3
+  }
  }
 }

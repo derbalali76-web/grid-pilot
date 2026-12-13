@@ -576,6 +576,9 @@ class Engine:
             step = hi  # هبوط باتجاه واضح → أقصى تباعد
         prev = self.dyn_step
         self.dyn_step = step
+        if (getattr(self.s, "RESPACE_ON_REGIME", False) and prev is not None and self.initialized
+                and abs(step - prev) / prev >= D(self.s.RESPACE_CHANGE_RATIO)):
+            self.respace_buys()
         self.regime = {"atr_pct": float(atr * 100), "er": float(er), "step_pct": float(step * 100),
                        "state": "trend_down" if trend_down else ("calm" if step <= lo else "active")}
         if prev is not None and abs(step - prev) / prev > D("0.5"):
@@ -803,6 +806,30 @@ class Engine:
                 return level
             level = floor_step(level * (ONE - step), self.f.tick)
         return level
+
+    def respace_buys(self):
+        """إعادة توزيع أوامر الشراء غير المنفذة بالفارق الحالي: تتباعد في العنف وتتقارب في الهدوء."""
+        if not self.can_buy():
+            return
+        slots = sorted([t for t in self.trades if t.kind == "GRID" and not t.fragment and not t.winding
+                        and t.status in (BUY_OPEN, BUY_PENDING)], key=lambda x: x.buy_price, reverse=True)
+        if not slots:
+            return
+        filled = sum(1 for t in self.trades if t.kind == "GRID" and t.qty > 0 and not t.fragment)
+        level, moved = self.bid, 0
+        for i, t in enumerate(slots, start=filled + 1):
+            level = level * (ONE - self.layer_gap(i - filled))
+            new_price = floor_step(level, self.f.tick)
+            if abs(new_price - t.buy_price) <= self.f.tick * 2:
+                continue
+            if t.status == BUY_OPEN and self._cancel(t) == "FILLED":
+                continue
+            if t in self.trades:
+                t.buy_price, t.order_value = new_price, self.order_value("GRID")
+                self.place_buy(t)
+                moved += 1
+        if moved:
+            log.info("Respaced %d buy orders at step %.3f%% (lowest %s)", moved, self.step_pct("GRID") * 100, level)
 
     # ---------------- بناء الشبكة ----------------
     def init_grid(self):
