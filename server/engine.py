@@ -1531,6 +1531,13 @@ class Engine:
         prev, self.control = self.control, state
         if state == STOPPED and prev != STOPPED:
             self.cancel_all()
+        if (state == RUNNING and prev == STOPPED and self.initialized
+                and not any(t.qty > 0 for t in self.trades) and not any(t.order_id for t in self.trades)):
+            # تشغيل بعد إيقاف كامل ولا عملات مملوكة: شبكة جديدة نظيفة حول السعر الحالي (تبقى الأرباح والإحصاءات)
+            self.trades = []
+            self.initialized = False
+            log.info("Fresh grid on start (no holdings)")
+            return
         if state == RUNNING and prev != RUNNING and self.initialized:
             self.sync_layer_count()
 
