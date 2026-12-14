@@ -666,9 +666,15 @@ class Engine:
         cap = ONE + self.boost_budget() / (D(layers) * base) if base > 0 else ONE
         m = min(m, cap)
         er = max(er, self.regime_er or ZERO)  # نفس مقياس حالة السوق (يشمل الاتجاه القصير)
-        m = min(ONE + (mx - ONE) * min(ONE, max(ZERO, (th - er) / th)), cap)
-        if self.buys_blocked or er >= th:
-            m = ONE  # بداية أي اتجاه (صعوداً أو هبوطاً): الاحتياط يستعيد ماله
+        if er < th:
+            m = min(ONE + (mx - ONE) * (th - er) / th, cap)  # عرضي: تكبير كامل حسب قوة العرضية
+        elif self.regime_dir == "up":
+            m = min(ONE + (mx - ONE) / D(2) * max(ZERO, ONE - (er - th) / (ONE - th)), cap)
+            m = ONE + (m - ONE) / D(2)  # بداية صعود: نصف القوة (الشراء يحدث في تراجعات صغيرة تُباع بسرعة)
+        else:
+            m = ONE  # بداية هبوط: المال يعود للاحتياط فوراً
+        if self.buys_blocked:
+            m = ONE
         m = m.quantize(D("0.01"))
         prev, self.boost_mult = self.boost_mult, m
         self.boost_info = {"er": float(er), "mult": float(m), "cap": float(cap)}
