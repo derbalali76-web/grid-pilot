@@ -636,6 +636,14 @@ class Engine:
             self.dyn_sell_step = min(hi, base)              # البيع: يتبع التذبذب فقط
             self.trend_strength = trend
             self.regime_dir = "down" if closes[-1] < closes[0] else "up"
+            if getattr(self.s, "GRID_DIR_AWARE", False):
+                # اتجاه النافذة الأقوى (القصيرة إن كانت هي من كشف الاتجاه)
+                up = (sc[-1] > sc[0]) if er_s > er else (closes[-1] > closes[0])
+                self.regime_dir = "up" if up else "down"
+                if up:   # صعود: الشراء قريب ليلحق بالسعر، والبيع يتسع مع قوة الصعود
+                    step = base
+                    smax = D(str(getattr(self.s, "GRID_SELL_MAX", 1.0))) / HUNDRED
+                    self.dyn_sell_step = min(hi, base + (smax - base) * trend)
             self.regime_er = er_eff
         else:
             step = min(hi, max(lo, atr * D(self.s.ATR_MULT)))
