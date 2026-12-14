@@ -901,5 +901,50 @@
    "TREND_MA_DAYS": 50,
    "TREND_BAND_PERCENT": 2
   }
+ },
+ "S1": {
+  "title": "Spot فقط: 6000/3000 + لا شراء تحت متوسط 50",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 3000,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 50,
+   "TREND_BAND_PERCENT": 2
+  }
+ },
+ "S2": {
+  "title": "Spot فقط: S1 + وقف خسارة للعالق 15%",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 3000,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 50,
+   "TREND_BAND_PERCENT": 2,
+   "STUCK_STOP_LOSS_PERCENT": 15
+  }
+ },
+ "S3": {
+  "title": "Spot فقط: 6000/3000 + إعدادات L (0.7% + متوسط 20 + قاطع انهيار + وقف 15%)",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 3000,
+   "GRID_STEP_PERCENT": 0.7,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 20,
+   "CRASH_GUARD": true,
+   "STUCK_STOP_LOSS_PERCENT": 15
+  }
+ },
+ "S4": {
+  "title": "Spot فقط: S1 + قاطع انهيار + وقف 15%",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 3000,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 50,
+   "TREND_BAND_PERCENT": 2,
+   "CRASH_GUARD": true,
+   "STUCK_STOP_LOSS_PERCENT": 15
+  }
  }
 }
