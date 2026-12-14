@@ -483,6 +483,10 @@ class Engine:
         self.pending_respace = False
         self.rotating = st.get("rotating", False)
         self.boost_mult = D(st.get("boost_mult", "1"))
+        self.regime_dir, self.regime_er = "up", ZERO
+        self.day_key = st.get("day_key", "")
+        self.day_start_realized = D(st.get("day_start_realized", "0"))
+        self.day_start_cycles = st.get("day_start_cycles", 0)
         self.boost_info = st.get("boost_info", {})
         self.boost_checked_at = 0.0
         self.boost_window = deque()
@@ -518,7 +522,8 @@ class Engine:
             "stop_exits": self.stop_exits, "stop_loss_total": str(self.stop_loss_total),
             "hedge": self.hedge_state, "hedge_on": self.hedge_on,
             "hedge_opened_at": self.hedge_opened_at, "recentering": self.recentering, "recenters": self.recenters,
-            "hunt_cycles": self.hunt_cycles, "rotating": self.rotating, "boost_mult": str(self.boost_mult), "boost_info": self.boost_info, "boost_paused_until": self.boost_paused_until, "hedge_extra_qty": str(self.hedge_extra_qty),
+            "hunt_cycles": self.hunt_cycles, "rotating": self.rotating, "boost_mult": str(self.boost_mult), "boost_info": self.boost_info, "day_key": self.day_key, "day_start_realized": str(self.day_start_realized),
+            "day_start_cycles": self.day_start_cycles, "boost_paused_until": self.boost_paused_until, "hedge_extra_qty": str(self.hedge_extra_qty),
             "dyn_step": None if self.dyn_step is None else str(self.dyn_step), "regime": self.regime,
             "hedge_trigger": None if self.hedge_trigger is None else str(self.hedge_trigger),
             "sell_grid": self.sg,
@@ -558,11 +563,12 @@ class Engine:
 
     def update_regime(self):
         """يقيس حالة السوق كل ساعة: ATR (قوة التذبذب) + Efficiency Ratio (عرضي أم اتجاه)."""
-        if not getattr(self.s, "ADAPTIVE_STEP", False):
+        auto = str(getattr(self.s, "STEP_MODE", "MANUAL")).upper() == "AUTO"
+        if not getattr(self.s, "ADAPTIVE_STEP", False) and not auto:
             self.dyn_step = None
             return
         now = time.time()
-        if self.dyn_step is not None and now - self.regime_checked_at < 3600:
+        if self.dyn_step is not None and now - self.regime_checked_at < (900 if auto else 3600):
             return
         self.regime_checked_at = now
         n = int(self.s.ATR_HOURS)
@@ -578,16 +584,27 @@ class Engine:
         path = sum((abs(closes[i] - closes[i - 1]) for i in range(1, len(closes))), ZERO)
         er = abs(closes[-1] - closes[0]) / path if path > 0 else ZERO
         lo, hi = D(self.s.STEP_MIN_PERCENT) / HUNDRED, D(self.s.STEP_MAX_PERCENT) / HUNDRED
-        step = min(hi, max(lo, atr * D(self.s.ATR_MULT)))
         trend_down = er >= D(self.s.ER_TREND_THRESHOLD) and closes[-1] < closes[0]
-        if trend_down:
-            step = hi  # هبوط باتجاه واضح → أقصى تباعد
+        if auto:
+            # المسافة = نصف التذبذب الساعي × (1 + 3 × قوة الاتجاه)، والاتجاه القصير (3 ساعات) يكتشف البداية بسرعة
+            sc = closes[-4:]
+            sp = sum((abs(sc[i] - sc[i - 1]) for i in range(1, len(sc))), ZERO)
+            er_s = abs(sc[-1] - sc[0]) / sp if sp > 0 else ZERO
+            er_eff = max(er, er_s)
+            tick_floor = D(3) * self.f.tick / closes[-1] if self.f else ZERO
+            step = min(hi, max(lo, tick_floor, atr / D(2) * (ONE + D(3) * er_eff)))
+            self.regime_dir = "down" if closes[-1] < closes[0] else "up"
+            self.regime_er = er_eff
+        else:
+            step = min(hi, max(lo, atr * D(self.s.ATR_MULT)))
+            if trend_down:
+                step = hi  # هبوط باتجاه واضح → أقصى تباعد
         prev = self.dyn_step
         self.dyn_step = step
-        if (getattr(self.s, "RESPACE_ON_REGIME", False) and prev is not None and self.initialized
+        if ((getattr(self.s, "RESPACE_ON_REGIME", False) or auto) and prev is not None and self.initialized
                 and abs(step - prev) / prev >= D(self.s.RESPACE_CHANGE_RATIO)):
             self.respace_buys()
-        self.regime = {"atr_pct": float(atr * 100), "er": float(er), "step_pct": float(step * 100),
+        self.regime = {"atr_pct": float(atr * 100), "er": float(getattr(self, "regime_er", er)), "step_pct": float(step * 100),
                        "state": "trend_down" if trend_down else ("calm" if step <= lo else "active")}
         if prev is not None and abs(step - prev) / prev > D("0.5"):
             log.info("Adaptive step %.3f%% → %.3f%% (ATR %.2f%%, ER %.2f)", prev * 100, step * 100, atr * 100, er)
@@ -1285,7 +1302,7 @@ class Engine:
                         self.trades.remove(b)
                 else:
                     b.winding = True
-            if self.offset_pool > 0:  # لا عالقة → أرباح الصندوق تصبح أرباحاً محققة
+            if self.offset_pool > 0 and str(getattr(self.s, "POOL_POLICY", "STUCK")).upper() == "STUCK":  # لا عالقة → أرباح الصندوق تصبح أرباحاً محققة
                 self.realized += self.offset_pool
                 self.compound_pending += self.offset_pool
                 log.info("Offset pool %.4f moved to realized profit", self.offset_pool)
@@ -1293,7 +1310,47 @@ class Engine:
             if not any(t.kind == "BOTTOM" for t in self.trades):
                 self.reserve_in_use = ZERO
 
-    def apply_offset(self):
+    def manage_pool(self):
+        """قاعدة صندوق التخفيض التلقائية: STUCK (تخفيض العالق) أو PROFIT (رصيد) أو LAYERS (صفقات جديدة) أو MANUAL."""
+        policy = str(getattr(self.s, "POOL_POLICY", "STUCK")).upper()
+        if policy == "STUCK":
+            self.apply_offset()
+        elif policy in ("PROFIT", "LAYERS") and self.offset_pool >= D(self.s.OFFSET_MIN_APPLY):
+            self.pool_action(policy, auto=True)
+
+    def pool_action(self, action, auto=False):
+        amt = self.offset_pool
+        if amt <= 0:
+            raise ValueError("الصندوق فارغ")
+        if action == "STUCK":
+            if not self.any_stuck():
+                raise ValueError("لا توجد صفقات عالقة")
+            self.apply_offset(force=True)
+            return f"خُصم {amt - self.offset_pool:.2f}$ من تكلفة الصفقات العالقة"
+        if action == "PROFIT":
+            self.realized += amt
+            self.offset_pool = ZERO
+            return f"أُضيف {amt:.2f}$ إلى الرصيد"
+        if action == "LAYERS":
+            ov = self.order_value("GRID")
+            if amt < ov:
+                if auto:
+                    return ""
+                raise ValueError(f"المبلغ أقل من قيمة صفقة ({ov:.2f}$)")
+            n = 0
+            while self.offset_pool >= ov:
+                lowest = min((t.buy_price for t in self.trades if t.kind in ("GRID", "BOTTOM") and t.buy_price > 0), default=self.bid)
+                t = self.new_trade("GRID", floor_step(lowest * (ONE - self.step_pct("BOTTOM")), self.f.tick), ov)
+                self.place_buy(t)
+                self.offset_pool -= ov
+                self.extra_layers += 1
+                n += 1
+            return f"فُتحت {n} صفقة جديدة تحت الاحتياط"
+        raise ValueError("إجراء غير معروف")
+
+    def apply_offset(self, force=False):
+        if not force and str(getattr(self.s, "POOL_POLICY", "STUCK")).upper() not in ("STUCK",):
+            return
         if self.offset_pool < D(self.s.OFFSET_MIN_APPLY) or not self.can_sell():
             return
         m = D(self.s.STUCK_EXIT_PROFIT_PERCENT) / HUNDRED
@@ -1424,6 +1481,7 @@ class Engine:
             self._record_history(mid)
             return
         self.check_fee()
+        self.roll_day()
         self.sync_orders()
         self.update_regime()
         self.update_boost()
@@ -1443,7 +1501,7 @@ class Engine:
             if not self.buys_blocked:
                 self.trail("GRID")
                 self.compound()
-        self.apply_offset()
+        self.manage_pool()
         self.place_pending()
         self.manage_sell_grid(mid)
         self._record_history(mid)
@@ -1691,6 +1749,34 @@ class Engine:
         self.sg_rebalance(mid)
         self.sg_place()
 
+    def market_snapshot(self):
+        """حالة السوق والأنظمة التلقائية للعرض في التطبيق."""
+        er = float(self.regime_er or 0)
+        th = float(getattr(self.s, "RANGE_ER_THRESHOLD", 0.3) or 0.3)
+        bottom_live = any(t.kind == "BOTTOM" for t in self.trades)
+        if self.rotating:
+            state = "rotate"
+        elif bottom_live and self.any_stuck():
+            state = "deep"
+        elif self.any_stuck() and self.regime_dir == "up":
+            state = "recover"
+        elif er >= th:
+            state = "down" if self.regime_dir == "down" else "up"
+        else:
+            state = "range"
+        base = self.order_value("GRID")
+        lent = float(max(ZERO, (self.boost_mult - ONE)) * base * D(max(1, int(getattr(self.s, "RANGE_BOOST_LAYERS", 5) or 5))))
+        own = float(self.reserve_in_use)
+        res = float(D(self.s.RESERVE_CAPITAL))
+        return {"state": state, "er": er, "sigma": float(self.regime.get("atr_pct", 0) or 0),
+                "step": float(self.step_pct("GRID") * 100), "mult": float(self.boost_mult),
+                "lent": lent, "own": own, "free": max(0.0, res - lent - own)}
+
+    def roll_day(self):
+        key = str(int(time.time() // 86400))  # يوم UTC
+        if key != self.day_key:
+            self.day_key, self.day_start_realized, self.day_start_cycles = key, self.realized, self.cycles
+
     def sg_snapshot(self, mid):
         slots = self._sg_slots()
         coins = sum((D(sl["coin"]) for sl in slots), ZERO)
@@ -1757,6 +1843,8 @@ class Engine:
             "start_equity": float(self.start_equity or 0),
             "base_balance": float(base), "quote_balance": float(quote),
             "base_ratio": float(base_val / equity * HUNDRED) if equity > 0 else 0.0,
+            "market": self.market_snapshot(),
+            "today_profit": float(self.realized - self.day_start_realized), "today_cycles": self.cycles - self.day_start_cycles,
             "boost": {"enabled": bool(getattr(self.s, "RANGE_BOOST_ENABLED", False)), **self.boost_info,
                       "mult": float(self.boost_mult), "value": float(self.order_value() * self.boost_mult),
                       "profit": float(self.order_value() * self.boost_mult * self.step_pct("GRID"))},

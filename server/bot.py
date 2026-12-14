@@ -78,6 +78,8 @@ EDITABLE = {
     "RESPACE_CHANGE_RATIO": (float, 0.1, 5),
     "RECENTER_ENABLED": (bool, None, None),
     "RECENTER_AFTER_HOURS": (int, 1, 720),
+    "POOL_POLICY": (str, None, None),
+    "STEP_MODE": (str, None, None),
     "RANGE_BOOST_ENABLED": (bool, None, None),
     "RANGE_BOOST_MAX": (float, 1, 20),
     "RANGE_BOOST_LAYERS": (int, 1, 30),
@@ -278,6 +280,10 @@ class Supervisor:
                 os.remove(self.engine.state_file)
             self.engine = self._make_engine()
             return "أُعيد ضبط المحاكاة"
+        if typ == "pool":
+            msg = self.engine.pool_action(str((p or {}).get("action", "")).upper())
+            self.engine.save_state()
+            return msg
         if typ == "recenter":
             msg = self.engine.manual_recenter()
             self.engine.save_state()
