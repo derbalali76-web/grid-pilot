@@ -31,6 +31,7 @@ import config as C  # noqa: E402
 import engine as E  # noqa: E402
 import hedge_tp  # noqa: E402,F401  تجربة جني ربح العقد (اختبار فقط)
 import short_grid  # noqa: E402,F401  تجربة قلب الشبكة حسب الاتجاه (اختبار فقط)
+import core_hold  # noqa: E402,F401  تجربة نواة عملة Spot (اختبار فقط)
 
 logging.getLogger("engine").setLevel(logging.ERROR)
 
@@ -174,7 +175,9 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
     for ts, o, h, l, c in warmup:  # بيانات ما قبل البداية لحساب المتوسطات
         feed.observe(ts, c, h, l)
     start_cap = float(S.ACTIVE_CAPITAL) + float(S.RESERVE_CAPITAL)
-    paper = {"quote": str(start_cap), "base": "0"}
+    grid_cap = start_cap
+    start_cap += float(getattr(S, "BT_CORE_CAPITAL", 0) or 0)
+    paper = {"quote": str(grid_cap), "base": "0"}
     tmp = tempfile.mkdtemp()
     ex = E.PaperExchange(S.SYMBOL, paper, feed, None, None)
     eng = E.Engine(S.SYMBOL, True, S, lambda *a, **k: None, exchange=ex, state_dir=tmp)
@@ -212,7 +215,7 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
         if ts - last_sample >= 3600:
             last_sample = ts
             base, quote = ex.balances(eng.f)
-            eq = float(quote) + float(base) * c + float(eng.hedge_pnl(E.D(c)))
+            eq = float(quote) + float(base) * c + float(eng.hedge_pnl(E.D(c))) + (start_cap - grid_cap)
             peak = max(peak, eq)
             max_dd = max(max_dd, (peak - eq) / peak * 100 if peak else 0)
             series.append([int(ts), round(eq, 2), round(float(eng.realized + eng.offset_pool), 2),
@@ -224,7 +227,7 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
     base, quote = ex.balances(eng.f)
     last_price = c
     hedge_pnl = float(eng.hedge_pnl(E.D(last_price)))
-    eq = float(quote) + float(base) * last_price + hedge_pnl
+    eq = float(quote) + float(base) * last_price + hedge_pnl + (start_cap - grid_cap)
     days = minutes / 1440
     bh = start_cap * last_price / first_price
     return {
@@ -245,6 +248,7 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
         "hedge_fees": round(float(eng.hedge_state.get("fees", 0)), 2), "recenters": eng.recenters,
         **({"sg_pnl": round(float(eng._sg.pnl(E.D(last_price))), 2), "sg_cycles": eng._sg.cycles, "sg_switches": eng._sg.switches, "sg_stops": eng._sg.stops,
             "sg_fees": round(float(eng._sg.fees), 2), "sg_max_notional": round(float(eng._sg.max_notional), 0)} if "_sg" in eng.__dict__ else {}),
+        **({"core_pnl": round(float(eng._core.pnl(E.D(last_price))), 2), "core_switches": eng._core.switches} if "_core" in eng.__dict__ else {}),
         "tp_closes": eng.__dict__.get("_tp", {}).get("closes", 0), "tp_reopens": eng.__dict__.get("_tp", {}).get("reopens", 0), "hunt_cycles": eng.hunt_cycles,
         "stop_exits": eng.stop_exits, "stop_loss_total": round(float(eng.stop_loss_total), 2),
         "final_coin_pct": round(float(base) * last_price / eq * 100, 1) if eq else 0,

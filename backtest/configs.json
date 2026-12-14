@@ -985,5 +985,49 @@
    "ACTIVE_CAPITAL": 6000,
    "RESERVE_CAPITAL": 4000
   }
+ },
+ "C20": {
+  "title": "Spot: شبكة 6000 + احتياط 2000 + عملة محتفظ بها 2000 دائماً",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 2000,
+   "BT_CORE_CAPITAL": 2000
+  }
+ },
+ "C20T": {
+  "title": "Spot: 6000/2000 + عملة 2000 فقط فوق متوسط 50 (تُباع تحته)",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 2000,
+   "BT_CORE_CAPITAL": 2000,
+   "BT_CORE_MA_DAYS": 50,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 50,
+   "TREND_BAND_PERCENT": 2
+  }
+ },
+ "C40T": {
+  "title": "Spot: 4500/1500 + عملة 4000 فوق متوسط 50",
+  "settings": {
+   "ACTIVE_CAPITAL": 4500,
+   "RESERVE_CAPITAL": 1500,
+   "BT_CORE_CAPITAL": 4000,
+   "BT_CORE_MA_DAYS": 50,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 50,
+   "TREND_BAND_PERCENT": 2
+  }
+ },
+ "C20T100": {
+  "title": "Spot: 6000/2000 + عملة 2000 فوق متوسط 100",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 2000,
+   "BT_CORE_CAPITAL": 2000,
+   "BT_CORE_MA_DAYS": 100,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 100,
+   "TREND_BAND_PERCENT": 2
+  }
  }
 }
