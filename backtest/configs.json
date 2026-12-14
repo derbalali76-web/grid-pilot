@@ -1073,5 +1073,41 @@
    "ATR_MULT": 0.3,
    "RESPACE_ON_REGIME": true
   }
+ },
+ "TW50": {
+  "title": "اتجاهان: شراء 4000 + احتياط 1000 + بيع ثم شراء بعملات 5000",
+  "settings": {
+   "ACTIVE_CAPITAL": 4000,
+   "RESERVE_CAPITAL": 1000,
+   "BT_SELLGRID_CAPITAL": 5000
+  }
+ },
+ "TW50T": {
+  "title": "اتجاهان 5000/5000 + فلتر اتجاه لجانب الشراء",
+  "settings": {
+   "ACTIVE_CAPITAL": 4000,
+   "RESERVE_CAPITAL": 1000,
+   "BT_SELLGRID_CAPITAL": 5000,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 50,
+   "TREND_BAND_PERCENT": 2
+  }
+ },
+ "TW30": {
+  "title": "اتجاهان: شراء 5000 + احتياط 2000 + عملات 3000",
+  "settings": {
+   "ACTIVE_CAPITAL": 5000,
+   "RESERVE_CAPITAL": 2000,
+   "BT_SELLGRID_CAPITAL": 3000
+  }
+ },
+ "TW50W": {
+  "title": "اتجاهان 5000/5000 + طبقات شراء متسعة 8%",
+  "settings": {
+   "ACTIVE_CAPITAL": 4000,
+   "RESERVE_CAPITAL": 1000,
+   "BT_SELLGRID_CAPITAL": 5000,
+   "GRID_TIER_GROWTH": 1.08
+  }
  }
 }

@@ -32,6 +32,7 @@ import engine as E  # noqa: E402
 import hedge_tp  # noqa: E402,F401  تجربة جني ربح العقد (اختبار فقط)
 import short_grid  # noqa: E402,F401  تجربة قلب الشبكة حسب الاتجاه (اختبار فقط)
 import core_hold  # noqa: E402,F401  تجربة نواة عملة Spot (اختبار فقط)
+import sell_grid  # noqa: E402,F401  تجربة جانب «بيع ثم شراء» (اختبار فقط)
 
 logging.getLogger("engine").setLevel(logging.ERROR)
 
@@ -176,7 +177,7 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
         feed.observe(ts, c, h, l)
     start_cap = float(S.ACTIVE_CAPITAL) + float(S.RESERVE_CAPITAL)
     grid_cap = start_cap
-    start_cap += float(getattr(S, "BT_CORE_CAPITAL", 0) or 0)
+    start_cap += float(getattr(S, "BT_CORE_CAPITAL", 0) or 0) + float(getattr(S, "BT_SELLGRID_CAPITAL", 0) or 0)
     paper = {"quote": str(grid_cap), "base": "0"}
     tmp = tempfile.mkdtemp()
     ex = E.PaperExchange(S.SYMBOL, paper, feed, None, None)
@@ -249,6 +250,10 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
         **({"sg_pnl": round(float(eng._sg.pnl(E.D(last_price))), 2), "sg_cycles": eng._sg.cycles, "sg_switches": eng._sg.switches, "sg_stops": eng._sg.stops,
             "sg_fees": round(float(eng._sg.fees), 2), "sg_max_notional": round(float(eng._sg.max_notional), 0)} if "_sg" in eng.__dict__ else {}),
         **({"core_pnl": round(float(eng._core.pnl(E.D(last_price))), 2), "core_switches": eng._core.switches} if "_core" in eng.__dict__ else {}),
+        **({"sell_cycles": eng._sellg.cycles, "sell_start_coins": round(float(eng._sellg.start_coins), 3),
+            "sell_end_coins": round(float(eng._sellg.coins()), 3), "sell_end_cash": round(float(eng._sellg.cash()), 2),
+            "sell_coin_equiv": round(float(eng._sellg.coins() + eng._sellg.cash() / E.D(last_price)), 3),
+            "sell_pnl": round(float(eng._sellg.value(E.D(last_price)) - eng._sellg.start), 2)} if "_sellg" in eng.__dict__ else {}),
         "tp_closes": eng.__dict__.get("_tp", {}).get("closes", 0), "tp_reopens": eng.__dict__.get("_tp", {}).get("reopens", 0), "hunt_cycles": eng.hunt_cycles,
         "stop_exits": eng.stop_exits, "stop_loss_total": round(float(eng.stop_loss_total), 2),
         "final_coin_pct": round(float(base) * last_price / eq * 100, 1) if eq else 0,
