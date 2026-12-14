@@ -794,10 +794,14 @@ class Engine:
         return self.control == RUNNING and not self.fee_frozen and not self.buys_blocked
 
     def coin_ratio(self):
+        """نسبة عملات البوت من رأس ماله فقط (لا يحسب العملات اليدوية في نفس المحفظة)."""
         mid = (self.bid + self.ask) / 2
-        base, quote = self._balances()
-        eq = quote + base * mid
-        return (base * mid / eq) if eq > 0 else ZERO
+        held = [t for t in self.trades if t.qty > 0]
+        coins = sum((t.qty for t in held), ZERO) * mid
+        budget = (D(self.s.ACTIVE_CAPITAL) + D(self.s.RESERVE_CAPITAL) + self.capital_bonus + self.realized)
+        cash = max(ZERO, budget - sum((t.cost for t in held), ZERO))
+        eq = coins + cash
+        return (coins / eq) if eq > 0 else ZERO
 
     def open_order_count(self):
         return (sum(1 for t in self.trades if t.order_id is not None)

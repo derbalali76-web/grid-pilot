@@ -382,8 +382,15 @@ class Supervisor:
             info = pub.get_symbol_info(sym) or {}
             quote = info.get("quoteAsset", "FDUSD")
             bal = sum(float(b["free"]) + float(b["locked"]) for b in acc["balances"] if b["asset"] == quote)
+            # عملات البوت نفسه (لا العملات اليدوية) تُحسب ضمن رأس ماله
+            base_asset = info.get("baseAsset", "SOL")
+            wallet_base = sum(float(b["free"]) + float(b["locked"]) for b in acc["balances"] if b["asset"] == base_asset)
+            bot_qty = min(wallet_base, float(sum((t.qty for t in self.engine.trades if t.qty > 0), 0)))
+            px = float(pub.get_symbol_ticker(symbol=sym)["price"]) if bot_qty > 0 else 0.0
+            total = bal + bot_qty * px
             need = float(self.settings.ACTIVE_CAPITAL) + float(self.settings.RESERVE_CAPITAL)
-            ok(bal >= need * 0.98, f"الرصيد {bal:,.2f} {quote} (المطلوب {need:,.0f})")
+            extra = f" + عملات البوت {bot_qty * px:,.2f}" if bot_qty > 0 else ""
+            ok(total >= need * 0.98, f"الرصيد {bal:,.2f} {quote}{extra} (المطلوب {need:,.0f})")
         except Exception as e:
             ok(False, f"المفتاح أو الحساب: {e}")
             return "\n".join(out)
