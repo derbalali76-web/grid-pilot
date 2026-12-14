@@ -565,5 +565,23 @@
    "BOTTOM_SELL_FIXED": true,
    "BOTTOM_SELL_MIN": 0.3
   }
+ },
+ "K5": {
+  "title": "متكيّف + بيع 0.12% يتسع مع الصعود حتى 2%",
+  "settings": {
+   "BOTTOM_ADAPTIVE": true,
+   "BOTTOM_SELL_UPTREND": true,
+   "BOTTOM_SELL_MIN": 0.12,
+   "BOTTOM_SELL_MAX": 2.0
+  }
+ },
+ "K6": {
+  "title": "متكيّف + بيع 0.12% يتسع مع الصعود حتى 1%",
+  "settings": {
+   "BOTTOM_ADAPTIVE": true,
+   "BOTTOM_SELL_UPTREND": true,
+   "BOTTOM_SELL_MIN": 0.12,
+   "BOTTOM_SELL_MAX": 1.0
+  }
  }
 }

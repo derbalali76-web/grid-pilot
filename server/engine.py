@@ -581,6 +581,11 @@ class Engine:
             # البيع: يضيق في الهدوء (يدور أسرع) ويتسع مع الاتجاه حتى الفارق الأساسي
             tr = getattr(self, "trend_strength", ZERO) or ZERO
             lo = D(str(getattr(self.s, "BOTTOM_SELL_MIN", 0.5))) / HUNDRED
+            if getattr(self.s, "BOTTOM_SELL_UPTREND", False):
+                # البيع يقيس قوة الارتداد: صغير في العرضي/الهبوط، ويتسع كلما قوي الصعود
+                up = tr if getattr(self, "regime_dir", "") == "up" else ZERO
+                hi = D(str(getattr(self.s, "BOTTOM_SELL_MAX", 2.0))) / HUNDRED
+                return lo + (hi - lo) * up
             if getattr(self.s, "BOTTOM_SELL_FIXED", False):
                 return lo                                   # بيع دائماً بفارق صغير لالتقاط التذبذبات
             b = D(str(self.s.BOTTOM_STEP_PERCENT)) / HUNDRED
