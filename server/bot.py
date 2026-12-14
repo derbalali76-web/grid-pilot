@@ -83,6 +83,7 @@ EDITABLE = {
     "RANGE_BOOST_LAYERS": (int, 1, 30),
     "RANGE_BOOST_RESERVE_PERCENT": (float, 0, 100),
     "RANGE_ER_THRESHOLD": (float, 0.05, 0.9),
+    "RANGE_BOOST_CRASH_PERCENT": (float, 0.2, 10),
     "ROTATE_ENABLED": (bool, None, None),
     "ROTATE_FRACTION": (float, 5, 80),
     "ROTATE_STEP_PERCENT": (float, 0.2, 5),

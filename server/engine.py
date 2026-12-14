@@ -485,6 +485,8 @@ class Engine:
         self.boost_mult = D(st.get("boost_mult", "1"))
         self.boost_info = st.get("boost_info", {})
         self.boost_checked_at = 0.0
+        self.boost_window = deque()
+        self.boost_paused_until = st.get("boost_paused_until", 0.0)
         self.hunt_cycles = st.get("hunt_cycles", 0)
         self.hedge_extra_qty = D(st.get("hedge_extra_qty", "0"))
         self.dyn_step = D(st["dyn_step"]) if st.get("dyn_step") else None
@@ -516,7 +518,7 @@ class Engine:
             "stop_exits": self.stop_exits, "stop_loss_total": str(self.stop_loss_total),
             "hedge": self.hedge_state, "hedge_on": self.hedge_on,
             "hedge_opened_at": self.hedge_opened_at, "recentering": self.recentering, "recenters": self.recenters,
-            "hunt_cycles": self.hunt_cycles, "rotating": self.rotating, "boost_mult": str(self.boost_mult), "boost_info": self.boost_info, "hedge_extra_qty": str(self.hedge_extra_qty),
+            "hunt_cycles": self.hunt_cycles, "rotating": self.rotating, "boost_mult": str(self.boost_mult), "boost_info": self.boost_info, "boost_paused_until": self.boost_paused_until, "hedge_extra_qty": str(self.hedge_extra_qty),
             "dyn_step": None if self.dyn_step is None else str(self.dyn_step), "regime": self.regime,
             "hedge_trigger": None if self.hedge_trigger is None else str(self.hedge_trigger),
             "sell_grid": self.sg,
@@ -607,6 +609,23 @@ class Engine:
                 self._resize_near_buys()
             return
         now = time.time()
+        # حارس فوري: هبوط سريع → إلغاء التكبير حالاً (دون انتظار الفحص الدوري)
+        mid = (self.bid + self.ask) / 2
+        w = self.boost_window
+        if not w or now - w[-1][0] >= 20:
+            w.append((now, mid))
+        while w and w[0][0] < now - 900:
+            w.popleft()
+        drop = D(getattr(self.s, "RANGE_BOOST_CRASH_PERCENT", 0.5) or 0.5) / HUNDRED
+        if self.boost_mult > ONE and w and mid <= max(p for _, p in w) * (ONE - drop):
+            self.boost_mult = ONE
+            self.boost_info = {**self.boost_info, "mult": 1.0, "paused": True}
+            self.boost_paused_until = now + 7200
+            self._resize_near_buys()
+            self.notify("warning", "أُوقف تكبير الصفقات", f"هبوط سريع إلى {mid:.2f}. عادت الصفقات لحجمها الطبيعي لمدة ساعتين على الأقل.", True)
+            return
+        if now < self.boost_paused_until:
+            return
         if now - self.boost_checked_at < 1800:
             return
         self.boost_checked_at = now
