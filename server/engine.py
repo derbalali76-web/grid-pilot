@@ -497,6 +497,7 @@ class Engine:
         self.hunt_cycles = st.get("hunt_cycles", 0)
         self.hedge_extra_qty = D(st.get("hedge_extra_qty", "0"))
         self.dyn_step = D(st["dyn_step"]) if st.get("dyn_step") else None
+        self.dyn_sell_step = D(st["dyn_sell_step"]) if st.get("dyn_sell_step") else None
         self.regime = st.get("regime", {})
         self.regime_checked_at = 0.0
         self.trend_checked_at = 0.0
@@ -534,7 +535,8 @@ class Engine:
             "hedge_opened_at": self.hedge_opened_at, "recentering": self.recentering, "recenters": self.recenters,
             "hunt_cycles": self.hunt_cycles, "rotating": self.rotating, "boost_mult": str(self.boost_mult), "boost_info": self.boost_info, "day_key": self.day_key, "day_start_realized": str(self.day_start_realized),
             "day_start_cycles": self.day_start_cycles, "boost_paused_until": self.boost_paused_until, "hedge_extra_qty": str(self.hedge_extra_qty),
-            "dyn_step": None if self.dyn_step is None else str(self.dyn_step), "regime": self.regime,
+            "dyn_step": None if self.dyn_step is None else str(self.dyn_step),
+            "dyn_sell_step": None if self.dyn_sell_step is None else str(self.dyn_sell_step), "regime": self.regime,
             "hedge_trigger": None if self.hedge_trigger is None else str(self.hedge_trigger),
             "sell_grid": self.sg,
             "stable_blocked": self.stable_blocked, "daily_log": self.daily_log[-60:],
@@ -559,9 +561,17 @@ class Engine:
             if self.rotating and not self.hedge_on:
                 return D(getattr(self.s, "ROTATE_STEP_PERCENT", 0.7) or 0.7) / HUNDRED
             return D(getattr(self.s, "HUNT_STEP_PERCENT", 0.7)) / HUNDRED
-        if kind == "GRID" and getattr(self.s, "ADAPTIVE_STEP", False) and self.dyn_step is not None:
+        if kind == "GRID" and self.dyn_step is not None and (getattr(self.s, "ADAPTIVE_STEP", False)
+                                                              or str(getattr(self.s, "STEP_MODE", "MANUAL")).upper() == "AUTO"):
             return self.dyn_step
         return D(self.s.GRID_STEP_PERCENT if kind == "GRID" else self.s.BOTTOM_STEP_PERCENT) / HUNDRED
+
+    def sell_pct(self, kind):
+        """هدف البيع: يتبع التذبذب فقط (½σ) لالتقاط الارتدادات الصغيرة حتى في الهبوط؛ الشراء يتسع مع الاتجاه."""
+        if (kind == "GRID" and self.dyn_sell_step is not None and getattr(self.s, "SELL_FOLLOWS_NOISE", True)
+                and str(getattr(self.s, "STEP_MODE", "MANUAL")).upper() == "AUTO"):
+            return self.dyn_sell_step
+        return self.step_pct(kind)
 
     def layer_gap(self, depth):
         """المسافة إلى الطبقة رقم depth تحت السابقة: كثيفة قرب السعر ومتباعدة كلما نزلنا."""
@@ -599,7 +609,10 @@ class Engine:
             er_s = abs(sc[-1] - sc[0]) / sp if sp > 0 else ZERO
             er_eff = max(er, er_s)
             tick_floor = D(3) * self.f.tick / closes[-1] if self.f else ZERO
-            step = min(hi, max(lo, tick_floor, atr / D(2) * (ONE + D(3) * er_eff)))
+            frac = D(str(getattr(self.s, "STEP_SIGMA_FRACTION", 0.5)))
+            base = max(lo, tick_floor, atr * frac)
+            step = min(hi, base * (ONE + D(3) * er_eff))   # الشراء: يتسع مع قوة الاتجاه
+            self.dyn_sell_step = min(hi, base)              # البيع: يتبع التذبذب فقط
             self.regime_dir = "down" if closes[-1] < closes[0] else "up"
             self.regime_er = er_eff
         else:
@@ -854,7 +867,7 @@ class Engine:
             if was_buy:  # تنفيذ جزئي لأمر شراء → صفقة مستقلة تُباع ثم تُغلق
                 fr = self.new_trade(t.kind, t.buy_price, exec_qty * t.buy_price, fragment=True)
                 fr.qty, fr.cost = self.net_qty(exec_qty), exec_qty * t.buy_price
-                fr.sell_price = ceil_step(t.buy_price * (ONE + self.step_pct(t.kind)), self.f.tick)
+                fr.sell_price = ceil_step(t.buy_price * (ONE + self.sell_pct(t.kind)), self.f.tick)
                 self.place_sell(fr)
             else:
                 self.close_cycle(t, exec_qty, t.sell_price)
@@ -893,7 +906,7 @@ class Engine:
         if t.status == BUY_OPEN:
             t.buy_price, t.cost = price, price * qty
             t.qty = self.net_qty(qty)
-            t.sell_price = ceil_step(price * (ONE + self.step_pct(t.kind)), self.f.tick)
+            t.sell_price = ceil_step(price * (ONE + self.sell_pct(t.kind)), self.f.tick)
             t.status = SELL_PENDING
             log.info("BUY  filled #%s %s @ %s → sell @ %s", t.id, qty, price, t.sell_price)
             self.place_sell(t)
@@ -1213,7 +1226,7 @@ class Engine:
                 if t.status == SELL_OPEN and self._cancel(t) == "FILLED":
                     continue
                 t.kind = "GRID"
-                t.sell_price = ceil_step(t.buy_price * (ONE + self.step_pct("GRID")), self.f.tick)
+                t.sell_price = ceil_step(t.buy_price * (ONE + self.sell_pct("GRID")), self.f.tick)
                 self.place_sell(t)
             else:  # بِعنا ولم نعد الشراء: تصبح طبقة شراء عادية
                 if t.status == BUY_OPEN and self._cancel(t) == "FILLED":
@@ -1831,7 +1844,7 @@ class Engine:
         own = float(self.reserve_in_use)
         res = float(D(self.s.RESERVE_CAPITAL))
         return {"state": state, "er": er, "sigma": float(self.regime.get("atr_pct", 0) or 0),
-                "step": float(self.step_pct("GRID") * 100), "mult": float(self.boost_mult),
+                "step": float(self.step_pct("GRID") * 100), "sell": float(self.sell_pct("GRID") * 100), "mult": float(self.boost_mult),
                 "lent": lent, "own": own, "free": max(0.0, res - lent - own)}
 
     def roll_day(self):
@@ -1910,7 +1923,7 @@ class Engine:
             "offset_pool": float(self.offset_pool), "offset_used": float(self.offset_used_total),
             "compound_pending": float(self.compound_pending), "capital_bonus": float(self.capital_bonus),
             "extra_layers": self.extra_layers, "order_value": float(self.order_value()),
-            "profit_per_cycle": float(self.order_value() * self.step_pct("GRID")),
+            "profit_per_cycle": float(self.order_value() * self.sell_pct("GRID")),
             "layers": len(self.slots("GRID")), "reserve_in_use": float(self.reserve_in_use),
             "open_buys": sum(1 for t in self.trades if t.status == BUY_OPEN),
             "open_sells": sum(1 for t in self.trades if t.status == SELL_OPEN),
@@ -1926,7 +1939,7 @@ class Engine:
             "stable": {"blocked": self.stable_blocked, "price": None if self.stable_price is None else float(self.stable_price)},
             "boost": {"enabled": bool(getattr(self.s, "RANGE_BOOST_ENABLED", False)), **self.boost_info,
                       "mult": float(self.boost_mult), "value": float(self.order_value() * self.boost_mult),
-                      "profit": float(self.order_value() * self.boost_mult * self.step_pct("GRID"))},
+                      "profit": float(self.order_value() * self.boost_mult * self.sell_pct("GRID"))},
             "regime": {**self.regime, "adaptive": bool(getattr(self.s, "ADAPTIVE_STEP", False)),
                        "step_now": float(self.step_pct("GRID") * 100)},
             "hedge": {"enabled": False, "on": self.hedge_on,
