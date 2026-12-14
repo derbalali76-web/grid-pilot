@@ -742,5 +742,59 @@
    "HUNT_STEP_PERCENT": 0.7,
    "BT_HEDGE_MA_DAYS": 100
   }
+ },
+ "P10": {
+  "title": "فكرة علي: الحماية بعد نفاد طبقات الاحتياط (عمق 10%، رفع +5%)",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 3000,
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 0,
+   "HEDGE_LEVERAGE": 5,
+   "HEDGE_MARGIN_USDT": 1000,
+   "HEDGE_TRIGGER_PERCENT": 10,
+   "HEDGE_RELEASE_PERCENT": 5
+  }
+ },
+ "P15": {
+  "title": "عمق 15%، رفع +5%",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 3000,
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 0,
+   "HEDGE_LEVERAGE": 5,
+   "HEDGE_MARGIN_USDT": 1000,
+   "HEDGE_TRIGGER_PERCENT": 15,
+   "HEDGE_RELEASE_PERCENT": 5
+  }
+ },
+ "P10M": {
+  "title": "عمق 10% + تحت متوسط 50 يوماً",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 3000,
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 0,
+   "HEDGE_LEVERAGE": 5,
+   "HEDGE_MARGIN_USDT": 1000,
+   "HEDGE_TRIGGER_PERCENT": 10,
+   "HEDGE_RELEASE_PERCENT": 5,
+   "BT_HEDGE_MA_DAYS": 50
+  }
+ },
+ "P15M": {
+  "title": "عمق 15% + تحت متوسط 100 يوم",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 3000,
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 0,
+   "HEDGE_LEVERAGE": 5,
+   "HEDGE_MARGIN_USDT": 1000,
+   "HEDGE_TRIGGER_PERCENT": 15,
+   "HEDGE_RELEASE_PERCENT": 5,
+   "BT_HEDGE_MA_DAYS": 100
+  }
  }
 }
