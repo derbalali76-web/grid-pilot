@@ -1271,5 +1271,33 @@
    "CRASH_GUARD": true,
    "STUCK_STOP_LOSS_PERCENT": 15
   }
+ },
+ "Z12B": {
+  "title": "Z12 + الاحتياط كاملاً 10 طبقات × 200$ بفارق 1%",
+  "settings": {
+   "GRID_LAYERS": 12,
+   "GRID_STEP_PERCENT": 0.2,
+   "GRID_TIER_GROWTH": 1.25,
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 2000,
+   "BOTTOM_RESERVE_PERCENT": 100,
+   "BOTTOM_LAYERS": 10,
+   "BOTTOM_STEP_PERCENT": 1.0
+  }
+ },
+ "Z12BS": {
+  "title": "Z12B + قاطع انهيار + وقف 15%",
+  "settings": {
+   "GRID_LAYERS": 12,
+   "GRID_STEP_PERCENT": 0.2,
+   "GRID_TIER_GROWTH": 1.25,
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 2000,
+   "BOTTOM_RESERVE_PERCENT": 100,
+   "BOTTOM_LAYERS": 10,
+   "BOTTOM_STEP_PERCENT": 1.0,
+   "CRASH_GUARD": true,
+   "STUCK_STOP_LOSS_PERCENT": 15
+  }
  }
 }

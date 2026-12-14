@@ -504,6 +504,13 @@ const FIELDS = [
     {k: "GRID_STEP_PERCENT", t: "num", step: 0.05, min: 0.05, u: "%", label: "الفارق بين الطبقات"},
     {k: "COMPOUND_MODE", t: "seg", opts: [["OFF", "إيقاف"], ["LAYERS", "طبقات"], ["SIZE", "حجم"]], label: "إعادة استثمار الأرباح"},
   ]},
+  {tab: "main", g: "شبكة الاحتياط", icon: "layers",
+   note: "حين تعلق الشبكة الأساسية تبدأ شبكة ثانية من الاحتياط تحت السعر، بطبقات أوسع، وتبيع كل طبقة بربح نفس الفارق.", items: [
+    {k: "BOTTOM_RESERVE_PERCENT", t: "int", step: 25, min: 0, max: 100, u: "%", label: "نسبة الاحتياط المستعملة", hint: "100 = كل الاحتياط"},
+    {k: "BOTTOM_LAYERS", t: "int", step: 1, min: 0, max: 50, label: "عدد طبقات الاحتياط"},
+    {k: "BOTTOM_STEP_PERCENT", t: "num", step: 0.1, min: 0.1, u: "%", label: "الفارق بين طبقات الاحتياط"},
+    {k: "GRID_TIER_GROWTH", t: "num", step: 0.05, min: 1, max: 1.5, label: "تمدد طبقات الشبكة الأساسية", hint: "1 = متساوية، 1.25 = كل طبقة أبعد بـ25%"},
+  ], reserveCalc: true},
   {tab: "main", g: "جانب العملات (بيع ثم شراء)", icon: "cyc", toggle: "SELL_GRID_ENABLED",
    note: "عملات تملكها تُباع عند كل صعود وتُشترى أرخص عند النزول، فيزيد عددها مع كل دورة. يعمل مع شبكة الشراء صعوداً وهبوطاً.", items: [
     {k: "SELL_GRID_CAPITAL", t: "num", step: 100, min: 0, u: "$", label: "قيمة العملات لهذا الجانب", hint: "في الحقيقي: عملات موجودة في محفظتك خارج الشبكة"},
@@ -573,6 +580,7 @@ function renderSettings() {
       ${on ? g.items.map(row).join("") : ""}
       ${g.calc ? `<div class="calc" id="calcBox"></div>` : ""}
       ${g.cover && on ? `<div class="calc" id="coverBox"></div>` : ""}
+      ${g.reserveCalc ? `<div class="calc" id="resBox"></div>` : ""}
     </div>`;
   }).join("");
 
@@ -591,9 +599,9 @@ function renderSettings() {
   ${cards}${modeCard}
   <div class="savebar ${dirty ? "" : "hidden"}"><button class="btn primary" id="saveBtn">حفظ وإرسال للبوت</button></div>`;
 
-  updateCalc(); updateCover();
+  updateCalc(); updateCover(); updateRes();
   const allF = FIELDS.flatMap(g => g.items);
-  const setVal = (k, v) => { d[k] = v; $(".savebar").classList.remove("hidden"); updateCalc(); updateCover(); };
+  const setVal = (k, v) => { d[k] = v; $(".savebar").classList.remove("hidden"); updateCalc(); updateCover(); updateRes(); };
   el.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { S.setTab = b.dataset.st; renderSettings(); window.scrollTo({top: 0}); });
   el.querySelectorAll("input[data-k]").forEach(i => i.oninput = () => {
     const k = i.dataset.k;
@@ -626,6 +634,20 @@ function updateCalc() {
   const ppc = ov * (+d.GRID_STEP_PERCENT || 0) / 100;
   const depth = (1 - Math.pow(1 - (+d.GRID_STEP_PERCENT || 0) / 100, +d.GRID_LAYERS || 0)) * 100;
   box.innerHTML = `<div>قيمة الصفقة<b class="num">$${nf(ov)}</b></div><div>ربح الدورة<b class="num">$${nf(ppc, 3)}</b></div>`;
+}
+// عمق التغطية: الشبكة الأساسية (مع التمدد) ثم شبكة الاحتياط
+function updateRes() {
+  const d = S.draft, box = $("#resBox"); if (!d || !box) return;
+  const n = +d.GRID_LAYERS || 0, g = Math.max(1, +d.GRID_TIER_GROWTH || 1);
+  let p = 1, gap = (+d.GRID_STEP_PERCENT || 0) / 100;
+  for (let i = 0; i < n; i++) { p *= (1 - gap); gap *= g; }
+  const mainDepth = (1 - p) * 100;
+  const bl = +d.BOTTOM_LAYERS || 0, bs = (+d.BOTTOM_STEP_PERCENT || 0) / 100;
+  const used = (+d.RESERVE_CAPITAL || 0) * (+d.BOTTOM_RESERVE_PERCENT || 0) / 100;
+  const total = (1 - p * Math.pow(1 - bs, bl)) * 100;
+  box.innerHTML = `<div>الشبكة تغطي هبوطاً<b class="num">${nf(mainDepth, 1)}%</b></div>
+    <div>مع الاحتياط<b class="num">${nf(total, 1)}%</b></div>
+    <div style="flex-basis:100%">صفقة الاحتياط <b class="num" style="display:inline;font-size:14px">$${nf(bl ? used / bl : 0)}</b> • المستعمل <b class="num" style="display:inline;font-size:14px">$${nf(used, 0)}</b></div>`;
 }
 function updateCover() {
   const d = S.draft, box = $("#coverBox"); if (!d || !box) return;
@@ -801,7 +823,7 @@ const Demo = {
     let p = 0; for (let i = 96; i >= 0; i--) { p += Math.max(0, Math.random() * 2.4 - .3); hist.push([Math.floor((now - i * 9e5) / 1000), p, 8000 + p]); }
     const price = 142.37;
     const settings = {SYMBOL: "SOLFDUSD", ACTIVE_CAPITAL: 6000, RESERVE_CAPITAL: 2000, GRID_LAYERS: 30, GRID_STEP_PERCENT: .2,
-      BOTTOM_STEP_PERCENT: .15, STUCK_DISTANCE_PERCENT: 10, COMPOUND_MODE: "SIZE", BOTTOM_LAYERS: 5, BOTTOM_RESERVE_PERCENT: 25,
+      BOTTOM_STEP_PERCENT: .15, STUCK_DISTANCE_PERCENT: 10, GRID_TIER_GROWTH: 1, COMPOUND_MODE: "SIZE", BOTTOM_LAYERS: 5, BOTTOM_RESERVE_PERCENT: 25,
       STUCK_EXIT_PROFIT_PERCENT: .2, OFFSET_MIN_APPLY: 1, COMPOUND_SIZE_MIN: 10, CANCEL_BUYS_ON_FEE_CHANGE: true, NOTIFY_EACH_CYCLE: false, CYCLE_SUMMARY_MINUTES: 60,
       HEDGE_ENABLED: true, HEDGE_MAX_LOSS_PERCENT: 1.5, HEDGE_RELEASE_PERCENT: 4, HEDGE_TRIGGER_PERCENT: 3, HEDGE_LEVERAGE: 5, HEDGE_MARGIN_USDT: 1300, HEDGE_EXTRA_PERCENT: 0,
       HUNT_ENABLED: false, HUNT_FRACTION: 30, HUNT_STEP_PERCENT: 0.7,
