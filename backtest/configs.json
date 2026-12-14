@@ -1029,5 +1029,49 @@
    "TREND_MA_DAYS": 100,
    "TREND_BAND_PERCENT": 2
   }
+ },
+ "T5": {
+  "title": "Spot 6000/4000 + متوسط 50 + طبقات شراء تتسع 5% لكل طبقة",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 4000,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 50,
+   "TREND_BAND_PERCENT": 2,
+   "GRID_TIER_GROWTH": 1.05
+  }
+ },
+ "T8": {
+  "title": "Spot 6000/4000 + متوسط 50 + تتسع 8%",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 4000,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 50,
+   "TREND_BAND_PERCENT": 2,
+   "GRID_TIER_GROWTH": 1.08
+  }
+ },
+ "T8N": {
+  "title": "Spot 6000/4000 + تتسع 8% بلا فلتر",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 4000,
+   "GRID_TIER_GROWTH": 1.08
+  }
+ },
+ "T8A": {
+  "title": "Spot 6000/4000 + متوسط 50 + تتسع 8% + توسيع الأوامر المفتوحة في الهبوط العنيف",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 4000,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 50,
+   "TREND_BAND_PERCENT": 2,
+   "GRID_TIER_GROWTH": 1.08,
+   "ADAPTIVE_STEP": true,
+   "ATR_MULT": 0.3,
+   "RESPACE_ON_REGIME": true
+  }
  }
 }
