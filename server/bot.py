@@ -83,6 +83,7 @@ EDITABLE = {
     "HEDGE_MAX_LOSS_PERCENT": (float, 0, 50),
     "HEDGE_LEVERAGE": (int, 1, 5),
     "HEDGE_MARGIN_USDT": (float, 0, 10_000_000),
+    "HEDGE_EXTRA_PERCENT": (float, 0, 200),
     "HUNT_ENABLED": (bool, None, None),
     "HUNT_FRACTION": (float, 5, 80),
     "HUNT_STEP_PERCENT": (float, 0.2, 5),

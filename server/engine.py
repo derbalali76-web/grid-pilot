@@ -553,6 +553,7 @@ class Engine:
         self.recenters = st.get("recenters", 0)
         self.pending_respace = False
         self.hunt_cycles = st.get("hunt_cycles", 0)
+        self.hedge_extra_qty = D(st.get("hedge_extra_qty", "0"))
         self.dyn_step = D(st["dyn_step"]) if st.get("dyn_step") else None
         self.regime = st.get("regime", {})
         self.regime_checked_at = 0.0
@@ -581,7 +582,7 @@ class Engine:
             "stop_exits": self.stop_exits, "stop_loss_total": str(self.stop_loss_total),
             "hedge": self.hedge_state, "hedge_on": self.hedge_on,
             "hedge_opened_at": self.hedge_opened_at, "recentering": self.recentering, "recenters": self.recenters,
-            "hunt_cycles": self.hunt_cycles,
+            "hunt_cycles": self.hunt_cycles, "hedge_extra_qty": str(self.hedge_extra_qty),
             "dyn_step": None if self.dyn_step is None else str(self.dyn_step), "regime": self.regime,
             "hedge_trigger": None if self.hedge_trigger is None else str(self.hedge_trigger),
             "saved_at": time.time(),
@@ -1051,9 +1052,10 @@ class Engine:
                 trigger = min(slots) * (ONE - D(self.s.HEDGE_TRIGGER_PERCENT) / HUNDRED)
                 fire = mid < trigger
             if fire:
-                target = inventory
+                extra = D(getattr(self.s, "HEDGE_EXTRA_PERCENT", 0) or 0) / HUNDRED
+                target = inventory * (ONE + extra)  # حماية زائدة: الجزء الإضافي يربح من استمرار الهبوط
                 lev = D(int(self.s.HEDGE_LEVERAGE))
-                need = inventory * mid / lev * D("1.1")
+                need = target * mid / lev * D("1.1")
                 have = D(getattr(self.s, "HEDGE_MARGIN_USDT", 0) or 0) or None  # المبلغ المخصص في الإعدادات
                 try:
                     ok, bal, _ = h.margin_ok(inventory * mid)
@@ -1063,10 +1065,10 @@ class Engine:
                     log.warning("Margin check failed: %s", e)
                 if have is not None and have < need:
                     # حماية جزئية بقدر الضمان المتاح بدل الفشل الكامل
-                    target = min(inventory, have / D("1.1") * lev / mid)
+                    target = min(target, have / D("1.1") * lev / mid)
                     self.notify("danger", "مبلغ Futures لا يكفي لحماية كاملة",
                                 f"المتاح {have:.0f} USDT والمطلوب حوالي {need:.0f} USDT. "
-                                f"فتحت حماية جزئية ({target / inventory * 100:.0f}% من العملات).", True)
+                                f"فتحت حماية بنسبة {target / inventory * 100:.0f}% من العملات.", True)
                 if target <= 0:
                     return
                 try:
@@ -1076,6 +1078,7 @@ class Engine:
                     log.error(self.last_error)
                     return
                 self.hedge_on, self.hedge_trigger = True, trigger
+                self.hedge_extra_qty = max(ZERO, target - inventory)
                 self.hedge_opened_at = time.time()
                 self.start_hunt(mid)
                 release = trigger * (ONE + D(self.s.HEDGE_RELEASE_PERCENT) / HUNDRED)
@@ -1140,8 +1143,10 @@ class Engine:
                 self.notify("success", "رفع الحماية",
                             f"عاد السعر إلى {mid:.2f}. أُغلق العقد (ربح/خسارة الحماية الإجمالية {h.total_pnl(mid):.2f}$).", True)
             elif ((self.recentering or not getattr(self.s, "HUNT_ENABLED", False)) and inventory > 0
-                  and h.qty > inventory * (ONE + (D("0.02") if self.recentering else D("0.1")))):
-                h.set_short(inventory, mid)  # تقليص الحماية حين تُباع عملات (لا تتجاوز ما نملكه)
+                  and h.qty > (inventory + (ZERO if self.recentering else self.hedge_extra_qty))
+                  * (ONE + (D("0.02") if self.recentering else D("0.1")))):
+                # تقليص الحماية حين تُباع عملات (مع الإبقاء على الجزء الزائد إلا أثناء إعادة التمركز)
+                h.set_short(inventory + (ZERO if self.recentering else self.hedge_extra_qty), mid)
         except Exception as e:
             self.last_error = f"HEDGE adjust: {e}"
             log.error(self.last_error)

@@ -85,6 +85,7 @@ HUNT_STEP_PERCENT = 0.7           # فارق شبكة الصيد (بيع عند 
 RECENTER_ENABLED = False          # إذا بقيت الحماية طويلاً: بيع العملات + إغلاق العقد + شبكة جديدة حول السعر
 RECENTER_AFTER_HOURS = 72
 HEDGE_SYMBOL = "SOLUSDT"          # العقد الدائم المستخدم للحماية
+HEDGE_EXTRA_PERCENT = 0           # حماية زائدة: بيع أكثر من العملات المملوكة بهذه النسبة للربح من استمرار الهبوط
 HEDGE_MARGIN_USDT = 1300          # المبلغ المخصص في محفظة USDⓈ-M Futures (حد أقصى لما يستعمله البوت)
 HEDGE_LEVERAGE = 5                # ضع ~1,300 USDT في محفظة USDⓈ-M Futures (هامش معزول + أمر أمان عند الرفع)
 

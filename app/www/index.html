@@ -493,6 +493,7 @@ const FIELDS = [
    note: "يفتح بيعاً على المكشوف بحجم عملاتك عند الخسارة المحددة، ويغلقه عند الارتداد.", items: [
     {k: "HEDGE_MAX_LOSS_PERCENT", t: "num", step: 0.5, min: 0, u: "%", label: "التفعيل عند خسارة", hint: "من رأس المال — الموصى به 1.5"},
     {k: "HEDGE_RELEASE_PERCENT", t: "num", step: 0.5, min: 0.5, u: "%", label: "الرفع عند ارتداد", hint: "الموصى به 4"},
+    {k: "HEDGE_EXTRA_PERCENT", t: "int", step: 10, min: 0, max: 200, u: "%", label: "حماية زائدة (ربح من الهبوط)", hint: "0 = تجميد الخسارة فقط. 20% = يربح من استمرار الهبوط"},
     {k: "HEDGE_MARGIN_USDT", t: "num", step: 100, min: 0, u: "USDT", label: "المبلغ في Futures", hint: "ضعه في محفظة USDⓈ-M Futures قبل التداول الحقيقي"},
     {k: "HEDGE_LEVERAGE", t: "int", step: 1, min: 1, max: 5, u: "×", label: "الرافعة"},
   ], cover: true},
@@ -602,7 +603,7 @@ function updateCalc() {
 function updateCover() {
   const d = S.draft, box = $("#coverBox"); if (!d || !box) return;
   const cap = (+d.HEDGE_MARGIN_USDT || 0) * (+d.HEDGE_LEVERAGE || 1) / 1.1;   // قيمة العملات التي يمكن حمايتها
-  const maxInv = +d.ACTIVE_CAPITAL || 0;
+  const maxInv = (+d.ACTIVE_CAPITAL || 0) * (1 + (+d.HEDGE_EXTRA_PERCENT || 0) / 100);
   const pct = maxInv ? Math.min(100, cap / maxInv * 100) : 0;
   const needFull = maxInv * 1.1 / (+d.HEDGE_LEVERAGE || 1);
   box.innerHTML = `<div>يحمي عملات حتى<b class="num">$${nf(cap, 0)}</b></div>
@@ -775,7 +776,7 @@ const Demo = {
     const settings = {SYMBOL: "SOLFDUSD", ACTIVE_CAPITAL: 6000, RESERVE_CAPITAL: 2000, GRID_LAYERS: 30, GRID_STEP_PERCENT: .2,
       BOTTOM_STEP_PERCENT: .15, STUCK_DISTANCE_PERCENT: 10, COMPOUND_MODE: "SIZE", BOTTOM_LAYERS: 5, BOTTOM_RESERVE_PERCENT: 25,
       STUCK_EXIT_PROFIT_PERCENT: .2, OFFSET_MIN_APPLY: 1, COMPOUND_SIZE_MIN: 10, CANCEL_BUYS_ON_FEE_CHANGE: true, NOTIFY_EACH_CYCLE: false, CYCLE_SUMMARY_MINUTES: 60,
-      HEDGE_ENABLED: true, HEDGE_MAX_LOSS_PERCENT: 1.5, HEDGE_RELEASE_PERCENT: 4, HEDGE_TRIGGER_PERCENT: 3, HEDGE_LEVERAGE: 5, HEDGE_MARGIN_USDT: 1300,
+      HEDGE_ENABLED: true, HEDGE_MAX_LOSS_PERCENT: 1.5, HEDGE_RELEASE_PERCENT: 4, HEDGE_TRIGGER_PERCENT: 3, HEDGE_LEVERAGE: 5, HEDGE_MARGIN_USDT: 1300, HEDGE_EXTRA_PERCENT: 0,
       HUNT_ENABLED: false, HUNT_FRACTION: 30, HUNT_STEP_PERCENT: 0.7,
       TREND_FILTER: true, TREND_MA_DAYS: 50, CRASH_GUARD: true, CRASH_DROP_PERCENT: 3, CRASH_WINDOW_MIN: 15, CRASH_PAUSE_MIN: 60, STUCK_STOP_LOSS_PERCENT: 0};
     this.st = {symbol: "SOLFDUSD", mode: "DRY", control: "RUNNING", base_asset: "SOL", quote_asset: "FDUSD", price, bid: price, ask: price + .01,
