@@ -1238,5 +1238,38 @@
    "CRASH_GUARD": true,
    "STUCK_STOP_LOSS_PERCENT": 15
   }
+ },
+ "Z12": {
+  "title": "12 طبقة × 500$ (1$ للدورة) تبدأ 0.2% وتتسع 25% لكل طبقة",
+  "settings": {
+   "GRID_LAYERS": 12,
+   "GRID_STEP_PERCENT": 0.2,
+   "GRID_TIER_GROWTH": 1.25
+  }
+ },
+ "Z12H": {
+  "title": "Z12 + حماية بالعقود F3",
+  "settings": {
+   "GRID_LAYERS": 12,
+   "GRID_STEP_PERCENT": 0.2,
+   "GRID_TIER_GROWTH": 1.25,
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 1.5,
+   "HEDGE_RELEASE_PERCENT": 4,
+   "HEDGE_LEVERAGE": 5,
+   "HEDGE_MARGIN_USDT": 1300
+  }
+ },
+ "Z12L": {
+  "title": "Z12 + حمايات Spot (متوسط 20، قاطع، وقف 15%)",
+  "settings": {
+   "GRID_LAYERS": 12,
+   "GRID_STEP_PERCENT": 0.2,
+   "GRID_TIER_GROWTH": 1.25,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 20,
+   "CRASH_GUARD": true,
+   "STUCK_STOP_LOSS_PERCENT": 15
+  }
  }
 }
