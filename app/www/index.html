@@ -573,42 +573,20 @@ function renderGrid() {
    ===================================================================== */
 const FIELDS = [
   {sec: "core", g: "رأس المال", icon: "wallet", items: [
-    {k: "ACTIVE_CAPITAL", t: "num", step: 500, min: 10, u: "$", label: "مال التداول", hint: "يُوزَّع على صفقات الشبكة"},
-    {k: "RESERVE_CAPITAL", t: "num", step: 500, min: 0, u: "$", label: "الاحتياط", hint: "يُقرض للشبكة في العرضي ويحمي عند الهبوط"},
+    {k: "ACTIVE_CAPITAL", t: "num", step: 500, min: 10, u: "$", label: "مال التداول"},
+    {k: "RESERVE_CAPITAL", t: "num", step: 500, min: 0, u: "$", label: "الاحتياط"},
   ]},
   {sec: "core", g: "الشبكة", icon: "layers", items: [
-    {k: "GRID_LAYERS", t: "int", step: 1, min: 1, label: "عدد الصفقات"},
-    {k: "STEP_MODE", t: "seg", opts: [["AUTO", "تلقائية"], ["MANUAL", "ثابتة"]], label: "المسافة بين الصفقات", hint: "تلقائية = نصف التذبذب، وتتسع مع قوة الاتجاه"},
-    {k: "GRID_STEP_PERCENT", t: "num", step: 0.05, min: 0.05, u: "%", label: "المسافة الثابتة", show: d => d.STEP_MODE === "MANUAL"},
-  ]},
-  {sec: "core", g: "الاحتياط", icon: "layers", items: [
-    {k: "RANGE_BOOST_RESERVE_PERCENT", t: "seg", opts: [[0, "لا"], [30, "30%"], [50, "50%"], [80, "80%"]], label: "يُقرض للشبكة في العرضي حتى", hint: "يعود للاحتياط فور بداية أي اتجاه"},
-    {k: "BOTTOM_LAYERS", t: "int", step: 1, min: 0, max: 50, label: "صفقاته عند الهبوط", hint: "تعمل مثل الشبكة، والمسافة تلقائية"},
-  ]},
-  {sec: "core", g: "لا يتوقف عن الربح", icon: "cyc", toggle: "ROTATE_ENABLED",
-   note: "إذا نزل السعر تحت كل الصفقات: يبيع جزءاً من عملاته عند كل ارتداد ويشتريه أرخص.", items: [
-    {k: "ROTATE_FRACTION", t: "seg", opts: [[30, "30%"], [50, "50%"], [70, "70%"]], label: "من العملات"},
-  ]},
-  {sec: "core", g: "صندوق التخفيض", icon: "wallet", items: [
-    {k: "POOL_POLICY", t: "seg", opts: [["MANUAL", "يدوي"], ["STUCK", "العالق"], ["PROFIT", "ربح"], ["LAYERS", "طبقات"]], label: "أرباح الاحتياط تذهب إلى", hint: "أو قرّر بنفسك من أزرار اللوحة"},
+    {k: "GRID_LAYERS", t: "int", step: 1, min: 1, label: "عدد الصفقات", hint: "أقل = صفقة أكبر"},
   ]},
   {sec: "core", g: "عملات تتداول بيعاً ثم شراءً", icon: "cyc", toggle: "SELL_GRID_ENABLED",
-   note: "عملات تملكها تُباع عند الصعود وتُشترى أرخص عند النزول، فيزيد عددها.", items: [
-    {k: "SELL_GRID_CAPITAL", t: "num", step: 500, min: 0, u: "$", label: "قيمتها", hint: "في الحقيقي: SOL في محفظتك خارج الشبكة"},
-    {k: "REBALANCE_ENABLED", t: "bool", label: "تعويض العملات من الأرباح في الصعود"},
+   note: "اختياري: لمن يريد زيادة عدد عملات SOL.", items: [
+    {k: "SELL_GRID_CAPITAL", t: "num", step: 500, min: 0, u: "$", label: "قيمتها"},
   ]},
-  {sec: "adv", g: "الأمان", icon: "shield", items: [
-    {k: "RANGE_BOOST_CRASH_PERCENT", t: "seg", opts: [[0.5, "0.5%"], [0.8, "0.8%"], [1.2, "1.2%"]], label: "إلغاء التكبير عند هبوط سريع", hint: "خلال 15 دقيقة"},
-    {k: "PROFIT_LOCK_PERCENT", t: "seg", opts: [[0, "لا"], [25, "25%"], [50, "50%"]], label: "يُحفظ من كل ربح", hint: "رصيد محمي لا يستعمله البوت"},
-    {k: "MAX_COIN_PERCENT", t: "seg", opts: [[60, "60%"], [75, "75%"], [90, "90%"]], label: "أقصى نسبة عملات من المال"},
-    {k: "STABLE_ALERT", t: "bool", label: "تنبيه إن ابتعد FDUSD عن الدولار"},
-  ]},
-  {sec: "adv", g: "الأرباح والإشعارات", icon: "bell", items: [
-    {k: "COMPOUND_MODE", t: "seg", opts: [["OFF", "لا شيء"], ["LAYERS", "صفقات جديدة"], ["SIZE", "تكبير الصفقات"]], label: "الأرباح تتحول إلى"},
+  {sec: "adv", g: "خيارات إضافية", icon: "bell", items: [
+    {k: "PROFIT_LOCK_PERCENT", t: "seg", opts: [[0, "لا"], [25, "25%"], [50, "50%"]], label: "يُحفظ من كل ربح"},
     {k: "CYCLE_SUMMARY_MINUTES", t: "int", step: 15, min: 0, u: "د", label: "ملخص الأرباح كل", hint: "0 = بدون"},
     {k: "NOTIFY_EACH_CYCLE", t: "bool", label: "إشعار لكل دورة"},
-  ]},
-  {sec: "adv", g: "الزوج", icon: "power", items: [
     {k: "SYMBOL", t: "text", label: "الزوج"},
   ]},
 ];
@@ -738,7 +716,7 @@ function renderSettings() {
   <div class="card sumcard" id="sumBox"></div>
 
   ${core}
-  <button class="advbtn" id="advBtn">${S.showAdv ? "إخفاء الخيارات الإضافية ▴" : "خيارات إضافية ▾"}</button>
+  <button class="advbtn" id="advBtn">${S.showAdv ? "إخفاء ▴" : "خيارات إضافية ▾"}</button>
   ${adv}${modeCard}
   <div class="savebar ${dirty ? "" : "hidden"}"><button class="btn primary" id="saveBtn">حفظ وإرسال للبوت</button></div>`;
 
@@ -776,19 +754,16 @@ function renderSettings() {
 // ملخص فوري في أعلى الإعدادات
 function updateSummary() {
   const d = S.draft, box = $("#sumBox"); if (!d || !box) return;
-  const m = S.status?.market || {}, price = S.status?.price || 0;
-  const n = Math.max(1, +d.GRID_LAYERS || 1), ov = (+d.ACTIVE_CAPITAL || 0) / n;
-  const step = d.STEP_MODE === "MANUAL" ? (+d.GRID_STEP_PERCENT || 0) : (m.step || 0.2);
-  const lend = (+d.RESERVE_CAPITAL || 0) * (+d.RANGE_BOOST_RESERVE_PERCENT || 0) / 100;
-  const mult = m.state === "range" ? 1 + lend / (5 * ov || 1) : 1;
+  const m = S.status?.market || {};
+  const ov = (+d.ACTIVE_CAPITAL || 0) / Math.max(1, +d.GRID_LAYERS || 1);
   const total = (+d.ACTIVE_CAPITAL || 0) + (+d.RESERVE_CAPITAL || 0) + (d.SELL_GRID_ENABLED ? (+d.SELL_GRID_CAPITAL || 0) : 0);
+  const now = ov * (m.mult || 1) * (m.step || 0.2) / 100;
   box.innerHTML = `<div class="sumtop"><span>رأس المال الكلي</span><b class="num">$${nf(total, 0)}</b></div>
-    <div class="sumgrid">
+    <div class="sumgrid" style="grid-template-columns:repeat(2,minmax(0,1fr))">
       <div><span>الصفقة</span><b class="num">$${nf(ov, 0)}</b></div>
-      <div><span>المسافة الآن</span><b class="num">${nf(step, 2)}%</b></div>
-      <div><span>ربح الدورة الآن</span><b class="num pos">$${nf(ov * mult * step / 100, 2)}</b></div>
+      <div><span>ربح الدورة الآن</span><b class="num pos">$${nf(now, 2)}</b></div>
     </div>
-    <div class="muted sumnote">${d.STEP_MODE === "MANUAL" ? "المسافة ثابتة كما حددتها." : "المسافة والحجم يتغيران تلقائياً حسب السوق: أقرب وأكبر في العرضي، أبعد وأصغر عند بداية أي اتجاه."}</div>`;
+    <div class="muted sumnote">كل شيء آخر تلقائي: المسافة وحجم الصفقات حسب السوق، الاحتياط، عدم التوقف عن الربح، والحماية.</div>`;
 }
 
 /* =====================================================================
