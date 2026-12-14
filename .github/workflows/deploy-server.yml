@@ -17,8 +17,17 @@ jobs:
         env:
           HOST: ${{ secrets.SERVER_HOST }}
           SSHPASS: ${{ secrets.SERVER_PASSWORD }}
+          BKEY: ${{ secrets.BINANCE_API_KEY }}
+          BSEC: ${{ secrets.BINANCE_API_SECRET }}
         run: |
           O="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20"
           sshpass -e ssh $O root@$HOST "rm -rf /root/src && mkdir -p /root/src"
           sshpass -e scp $O -r server root@$HOST:/root/src/
           sshpass -e ssh $O root@$HOST "bash /root/src/server/install.sh && rm -rf /root/src"
+          # مفاتيح Binance (إن وُضعت في أسرار GitHub): تُكتب في .env على الخادم عبر stdin دون أن تظهر في السجل
+          if [ -n "$BKEY" ] && [ -n "$BSEC" ]; then
+            printf 'BINANCE_API_KEY=%s\nBINANCE_API_SECRET=%s\n' "$BKEY" "$BSEC" | sshpass -e ssh $O root@$HOST \
+              "cd /opt/gridbot/server && grep -v '^BINANCE_API_' .env > .env.tmp && cat >> .env.tmp && cat .env.tmp > .env && rm -f .env.tmp && systemctl restart gridbot && echo 'Binance keys installed'"
+          else
+            echo "No Binance keys in GitHub secrets — server stays in simulation"
+          fi
