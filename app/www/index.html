@@ -446,47 +446,29 @@ function renderGrid() {
    ===================================================================== */
 const FIELDS = [
   {g: "رأس المال", items: [
-    {k: "SYMBOL", t: "text", label: "الزوج", hint: "يُفضَّل زوج بعمولة Maker صفرية. تغييره يتطلب الإيقاف الكامل."},
-    {k: "ACTIVE_CAPITAL", t: "num", step: 100, label: "رأس المال النشط ($)", hint: "يُوزَّع بالتساوي على طبقات الشبكة."},
-    {k: "RESERVE_CAPITAL", t: "num", step: 100, label: "الاحتياطي ($)", hint: "مقفول للطوارئ؛ يُقتطع منه لشبكة القاع فقط."},
+    {k: "SYMBOL", t: "text", label: "الزوج", hint: "تغييره يتطلب الإيقاف الكامل."},
+    {k: "ACTIVE_CAPITAL", t: "num", step: 100, label: "رأس المال النشط ($)"},
+    {k: "RESERVE_CAPITAL", t: "num", step: 100, label: "الاحتياطي ($)"},
   ]},
   {g: "الشبكة", items: [
     {k: "GRID_LAYERS", t: "int", step: 1, label: "عدد الطبقات"},
-    {k: "GRID_STEP_PERCENT", t: "num", step: 0.01, label: "الفارق بين الطبقات (%)", hint: "نسبي من السعر: يصغر بالدولار كلما هبط السعر."},
+    {k: "GRID_STEP_PERCENT", t: "num", step: 0.01, label: "الفارق بين الطبقات (%)"},
+    {k: "COMPOUND_MODE", t: "seg", opts: [["OFF", "إيقاف"], ["LAYERS", "طبقات"], ["SIZE", "حجم"]], label: "إعادة استثمار الأرباح"},
   ]},
-  {g: "العالقة وشبكة القاع", items: [
-    {k: "STUCK_DISTANCE_PERCENT", t: "num", step: 0.5, label: "مسافة التصنيف كعالقة (%)"},
-    {k: "BOTTOM_LAYERS", t: "int", step: 1, label: "طبقات شبكة القاع"},
-    {k: "BOTTOM_STEP_PERCENT", t: "num", step: 0.01, label: "فارق شبكة القاع (%)"},
-    {k: "BOTTOM_RESERVE_PERCENT", t: "num", step: 5, label: "المقتطع من الاحتياطي (%)"},
-    {k: "STUCK_EXIT_PROFIT_PERCENT", t: "num", step: 0.05, label: "ربح خروج العالقة (%)", hint: "أقل ربح بعد خصم صندوق التخفيض من التكلفة."},
+  {g: "الحماية بالعقود", items: [
+    {k: "HEDGE_ENABLED", t: "bool", label: "تفعيل الحماية"},
+    {k: "HEDGE_MAX_LOSS_PERCENT", t: "num", step: 0.5, label: "التفعيل عند خسارة (%)", hint: "من رأس المال. الموصى به 1.5"},
+    {k: "HEDGE_RELEASE_PERCENT", t: "num", step: 0.5, label: "الرفع عند ارتداد (%)", hint: "الموصى به 4"},
+    {k: "HEDGE_LEVERAGE", t: "int", step: 1, label: "الرافعة", hint: "مع 5×: حوالي 1,300 USDT في Futures"},
   ]},
-  {g: "الاستثمار التراكمي", items: [
-    {k: "COMPOUND_MODE", t: "seg", opts: [["OFF", "إيقاف"], ["LAYERS", "طبقات"], ["SIZE", "حجم"]], label: "الوضع", hint: "طبقات: إضافة طبقة حماية لكل قيمة صفقة من الأرباح. حجم: تكبير قيمة الصفقة تدريجياً."},
-  ]},
-  {g: "الحماية بالعقود (Futures)", items: [
-    {k: "HEDGE_ENABLED", t: "bool", label: "تفعيل الحماية بالعقود", hint: "يفتح بيعاً على المكشوف بحجم العملات المملوكة فيجمّد الخسارة، ويغلقه عند ارتداد السعر."},
-    {k: "HEDGE_MAX_LOSS_PERCENT", t: "num", step: 0.5, label: "التفعيل عند خسارة (% من رأس المال)", hint: "الاختبار التاريخي: 1.5% أعطى أقل تراجع. 0 = التفعيل حسب عمق الشبكة."},
-    {k: "HEDGE_RELEASE_PERCENT", t: "num", step: 0.5, label: "رفع الحماية عند ارتداد (%)", hint: "هامش أكبر = تفعيلات ورسوم أقل. الموصى به 4%."},
-    {k: "HEDGE_LEVERAGE", t: "int", step: 1, label: "رافعة عقد الحماية", hint: "الضمان المطلوب في Futures ≈ قيمة العملات ÷ الرافعة. أمر أمان على Binance يغلق العقد عند الرفع حتى لو توقف البوت."},
-    {k: "HEDGE_TRIGGER_PERCENT", t: "num", step: 0.5, label: "مسافة التفعيل تحت أدنى طبقة (%)", hint: "تُستخدم فقط إذا كان حد الخسارة 0."},
-    {k: "HUNT_ENABLED", t: "bool", label: "صيد الهبوط أثناء الحماية", hint: "يتداول جزءاً من العملات المحمية: يبيع عند كل ارتداد ويعيد الشراء أرخص (Spot بعمولة صفر)."},
+  {g: "صيد الهبوط", items: [
+    {k: "HUNT_ENABLED", t: "bool", label: "تفعيل الصيد أثناء الحماية"},
     {k: "HUNT_FRACTION", t: "int", step: 10, label: "نسبة العملات للصيد (%)"},
     {k: "HUNT_STEP_PERCENT", t: "num", step: 0.1, label: "فارق الصيد (%)"},
   ]},
-  {g: "الحمايات", items: [
-    {k: "TREND_FILTER", t: "bool", label: "فلتر الاتجاه", hint: "يوقف الشراء ويلغي أوامره حين يكون السعر تحت المتوسط المتحرك، فيبقى الكاش محفوظاً في الهبوط الطويل."},
-    {k: "TREND_MA_DAYS", t: "int", step: 5, label: "أيام المتوسط المتحرك"},
-    {k: "CRASH_GUARD", t: "bool", label: "قاطع الانهيار", hint: "يوقف الشراء مؤقتاً بعد هبوط حاد وسريع."},
-    {k: "CRASH_DROP_PERCENT", t: "num", step: 0.5, label: "نسبة الهبوط (%)"},
-    {k: "CRASH_WINDOW_MIN", t: "int", step: 5, label: "خلال (دقيقة)"},
-    {k: "CRASH_PAUSE_MIN", t: "int", step: 15, label: "مدة الإيقاف (دقيقة)"},
-    {k: "STUCK_STOP_LOSS_PERCENT", t: "num", step: 1, label: "وقف خسارة العالقة (%)", hint: "0 = معطّل. يبيع الصفقة العالقة إذا تجاوزت خسارتها هذه النسبة."},
-  ]},
-  {g: "الرسوم والإشعارات", items: [
-    {k: "CANCEL_BUYS_ON_FEE_CHANGE", t: "bool", label: "إلغاء أوامر الشراء إذا ظهرت عمولة"},
-    {k: "NOTIFY_EACH_CYCLE", t: "bool", label: "إشعار لكل دورة ربح"},
-    {k: "CYCLE_SUMMARY_MINUTES", t: "int", step: 15, label: "ملخص الأرباح كل (دقيقة)", hint: "0 لتعطيل الملخص."},
+  {g: "الإشعارات", items: [
+    {k: "CYCLE_SUMMARY_MINUTES", t: "int", step: 15, label: "ملخص الأرباح كل (دقيقة)", hint: "0 لتعطيله"},
+    {k: "NOTIFY_EACH_CYCLE", t: "bool", label: "إشعار لكل دورة"},
   ]},
 ];
 
@@ -510,10 +492,10 @@ function renderSettings() {
     ${g.g === "الشبكة" ? `<div class="calc" id="calcBox"></div>` : ""}
   </div>`).join("") + `
   <div class="card"><h3>وضع التشغيل <span class="chip ${live ? "live" : "dry"}">${live ? "حقيقي" : "محاكاة"}</span></h3>
-    <div class="muted" style="line-height:1.7;margin-bottom:12px">${stopped ? "البوت متوقف، يمكنك تبديل الوضع." : "للتبديل بين المحاكاة والحقيقي أوقف البوت إيقافاً كاملاً أولاً."}</div>
+    <div class="muted" style="margin-bottom:12px">${stopped ? "البوت متوقف، يمكنك تبديل الوضع." : "أوقف البوت إيقافاً كاملاً لتبديل الوضع."}</div>
     ${live ? `<button class="btn ghost" id="toDry" ${stopped ? "" : "disabled"}>التبديل إلى المحاكاة</button>`
            : `<button class="btn danger" id="toLive" ${stopped && s.allow_live_switch ? "" : "disabled"}>التبديل إلى التداول الحقيقي</button>
-              ${s.allow_live_switch ? "" : `<div class="muted" style="margin-top:8px">غير متاح: مفاتيح Binance غير مضبوطة على الخادم أو التبديل معطّل.</div>`}
+              ${s.allow_live_switch ? "" : `<div class="muted" style="margin-top:8px">يتطلب مفاتيح Binance على الخادم.</div>`}
               <button class="btn ghost" id="resetPaper" style="margin-top:8px" ${stopped ? "" : "disabled"}>إعادة ضبط المحاكاة</button>`}
   </div>
   <div class="savebar ${dirty ? "" : "hidden"}"><button class="btn primary" id="saveBtn">حفظ وإرسال للبوت</button></div>`;
@@ -539,7 +521,7 @@ function updateCalc() {
   const ov = (+d.ACTIVE_CAPITAL || 0) / Math.max(1, +d.GRID_LAYERS || 1);
   const ppc = ov * (+d.GRID_STEP_PERCENT || 0) / 100;
   const depth = (1 - Math.pow(1 - (+d.GRID_STEP_PERCENT || 0) / 100, +d.GRID_LAYERS || 0)) * 100;
-  box.innerHTML = `<div>قيمة الصفقة<b class="num">$${nf(ov)}</b></div><div>ربح الدورة<b class="num">$${nf(ppc, 3)}</b></div><div>عمق الحماية<b class="num">${nf(depth, 1)}%</b></div>`;
+  box.innerHTML = `<div>قيمة الصفقة<b class="num">$${nf(ov)}</b></div><div>ربح الدورة<b class="num">$${nf(ppc, 3)}</b></div>`;
 }
 
 /* =====================================================================
@@ -704,10 +686,11 @@ const Demo = {
     const now = Date.now(), hist = [];
     let p = 0; for (let i = 96; i >= 0; i--) { p += Math.max(0, Math.random() * 2.4 - .3); hist.push([Math.floor((now - i * 9e5) / 1000), p, 8000 + p]); }
     const price = 142.37;
-    const settings = {SYMBOL: "SOLFDUSD", ACTIVE_CAPITAL: 6000, RESERVE_CAPITAL: 2000, GRID_LAYERS: 32, GRID_STEP_PERCENT: .2,
-      BOTTOM_STEP_PERCENT: .15, STUCK_DISTANCE_PERCENT: 10, COMPOUND_MODE: "LAYERS", BOTTOM_LAYERS: 5, BOTTOM_RESERVE_PERCENT: 25,
+    const settings = {SYMBOL: "SOLFDUSD", ACTIVE_CAPITAL: 6000, RESERVE_CAPITAL: 2000, GRID_LAYERS: 30, GRID_STEP_PERCENT: .2,
+      BOTTOM_STEP_PERCENT: .15, STUCK_DISTANCE_PERCENT: 10, COMPOUND_MODE: "SIZE", BOTTOM_LAYERS: 5, BOTTOM_RESERVE_PERCENT: 25,
       STUCK_EXIT_PROFIT_PERCENT: .2, OFFSET_MIN_APPLY: 1, COMPOUND_SIZE_MIN: 10, CANCEL_BUYS_ON_FEE_CHANGE: true, NOTIFY_EACH_CYCLE: false, CYCLE_SUMMARY_MINUTES: 60,
-      HEDGE_ENABLED: true, HEDGE_MAX_LOSS_PERCENT: 1.5, HEDGE_RELEASE_PERCENT: 4, HEDGE_TRIGGER_PERCENT: 3,
+      HEDGE_ENABLED: true, HEDGE_MAX_LOSS_PERCENT: 1.5, HEDGE_RELEASE_PERCENT: 4, HEDGE_TRIGGER_PERCENT: 3, HEDGE_LEVERAGE: 5,
+      HUNT_ENABLED: false, HUNT_FRACTION: 30, HUNT_STEP_PERCENT: 0.7,
       TREND_FILTER: true, TREND_MA_DAYS: 50, CRASH_GUARD: true, CRASH_DROP_PERCENT: 3, CRASH_WINDOW_MIN: 15, CRASH_PAUSE_MIN: 60, STUCK_STOP_LOSS_PERCENT: 0};
     this.st = {symbol: "SOLFDUSD", mode: "DRY", control: "RUNNING", base_asset: "SOL", quote_asset: "FDUSD", price, bid: price, ask: price + .01,
       realized: p, cycles: 412, grid_cycles: 371, bottom_cycles: 41, bottom_profit_total: 17.6, offset_pool: 2.84, offset_used: 14.8,
