@@ -33,6 +33,13 @@ BOTTOM_TREND_K = 2
 BOTTOM_SELL_UPTREND = True   # بيع الاحتياط: 0.12% في العرضي/الهبوط ويتسع مع قوة الصعود
 BOTTOM_SELL_MIN = 0.12
 BOTTOM_SELL_MAX = 2.0
+# وضع الهدوء الشديد: تذبذب صغير وبلا اتجاه → أصغر فارق + أقصى إقراض من الاحتياط
+CALM_ENABLED = True
+CALM_STEP_PERCENT = 0.08
+CALM_ER = 0.15
+CALM_ATR_PERCENT = 0.5
+CALM_BOOST_MAX = 20
+CALM_RESERVE_PERCENT = 100
 
 # إذا ابتعد هدف بيع صفقة عن السعر الحالي بأكثر من هذه النسبة تُصنَّف "عالقة" (STUCK)
 STUCK_DISTANCE_PERCENT = 10.0
