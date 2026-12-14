@@ -1144,5 +1144,69 @@
    "TREND_MA_DAYS": 50,
    "TREND_BAND_PERCENT": 2
   }
+ },
+ "E2L": {
+  "title": "اتجاهان: نقد بإعدادات L + عملات بفارق 0.2%",
+  "settings": {
+   "ACTIVE_CAPITAL": 4000,
+   "RESERVE_CAPITAL": 1000,
+   "SELL_GRID_ENABLED": true,
+   "SELL_GRID_CAPITAL": 5000,
+   "GRID_STEP_PERCENT": 0.7,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 20,
+   "CRASH_GUARD": true,
+   "STUCK_STOP_LOSS_PERCENT": 15,
+   "SELL_GRID_STEP_PERCENT": 0.2
+  }
+ },
+ "E2L7": {
+  "title": "اتجاهان: نقد L + عملات بفارق 0.7%",
+  "settings": {
+   "ACTIVE_CAPITAL": 4000,
+   "RESERVE_CAPITAL": 1000,
+   "SELL_GRID_ENABLED": true,
+   "SELL_GRID_CAPITAL": 5000,
+   "GRID_STEP_PERCENT": 0.7,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 20,
+   "CRASH_GUARD": true,
+   "STUCK_STOP_LOSS_PERCENT": 15,
+   "SELL_GRID_STEP_PERCENT": 0.7
+  }
+ },
+ "E2LR": {
+  "title": "اتجاهان: نقد L + عملات 0.2% + موازنة (متوسط 20)",
+  "settings": {
+   "ACTIVE_CAPITAL": 4000,
+   "RESERVE_CAPITAL": 1000,
+   "SELL_GRID_ENABLED": true,
+   "SELL_GRID_CAPITAL": 5000,
+   "GRID_STEP_PERCENT": 0.7,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 20,
+   "CRASH_GUARD": true,
+   "STUCK_STOP_LOSS_PERCENT": 15,
+   "SELL_GRID_STEP_PERCENT": 0.2,
+   "REBALANCE_ENABLED": true,
+   "REBALANCE_DRIFT_PERCENT": 15
+  }
+ },
+ "E2L7R": {
+  "title": "اتجاهان: نقد L + عملات 0.7% + موازنة",
+  "settings": {
+   "ACTIVE_CAPITAL": 4000,
+   "RESERVE_CAPITAL": 1000,
+   "SELL_GRID_ENABLED": true,
+   "SELL_GRID_CAPITAL": 5000,
+   "GRID_STEP_PERCENT": 0.7,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 20,
+   "CRASH_GUARD": true,
+   "STUCK_STOP_LOSS_PERCENT": 15,
+   "SELL_GRID_STEP_PERCENT": 0.7,
+   "REBALANCE_ENABLED": true,
+   "REBALANCE_DRIFT_PERCENT": 15
+  }
  }
 }
