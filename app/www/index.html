@@ -140,6 +140,10 @@ main{padding:4px 16px calc(96px + var(--safe-b));max-width:640px;margin:0 auto}
 .stylebtn b{display:block;font-size:16px;margin-bottom:2px}.stylebtn small{color:var(--mute);font-size:12.5px;line-height:1.5}
 .stylebtn.on{border-color:var(--gold);background:linear-gradient(160deg,rgba(240,185,11,.12),var(--bg2))}.stylebtn.on b{color:var(--gold2)}
 .plan ul{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:10px}.plan li{font-size:14px;line-height:1.7}
+.presets{display:flex;align-items:center;gap:6px;margin:-2px 0 12px;flex-wrap:wrap}.presets span{color:var(--mute);font-size:12.5px}
+.presets button{padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--bg2);font-weight:700;font-size:13px}
+.sumgrid b small{font-size:11px;color:var(--mute)}
+.srow .seg{flex:none}
 .advbtn{display:block;width:100%;padding:14px;margin:4px 0 12px;border-radius:14px;border:1px dashed var(--line);color:var(--mute);font-weight:700;font-size:14px}
 .calc div{flex:1;min-width:120px;background:var(--bg);border-radius:12px;padding:10px;font-size:12px;color:var(--mute)}
 .calc b{display:block;color:var(--gold2);font-size:16px;margin-top:2px}
@@ -513,61 +517,45 @@ function renderGrid() {
    ===================================================================== */
 const FIELDS = [
   {sec: "core", g: "رأس المال", icon: "wallet", items: [
-    {k: "ACTIVE_CAPITAL", t: "num", step: 500, min: 10, u: "$", label: "الشبكة"},
-    {k: "RESERVE_CAPITAL", t: "num", step: 500, min: 0, u: "$", label: "الاحتياط"},
+    {k: "ACTIVE_CAPITAL", t: "num", step: 500, min: 10, u: "$", label: "مال التداول", hint: "يُوزَّع على صفقات الشبكة"},
+    {k: "RESERVE_CAPITAL", t: "num", step: 500, min: 0, u: "$", label: "الاحتياط", hint: "يدخل عند الهبوط ويكبّر الربح في السوق الهادئ"},
   ]},
-  {sec: "core", g: "الشبكة", icon: "layers", items: [
-    {k: "GRID_LAYERS", t: "int", step: 1, min: 1, label: "عدد الطبقات"},
-    {k: "GRID_STEP_PERCENT", t: "num", step: 0.05, min: 0.05, u: "%", label: "الفارق", hint: "ربح كل دورة"},
-    {k: "GRID_TIER_GROWTH", t: "num", step: 0.02, min: 1, max: 1.5, u: "×", label: "تباعد الطبقات في الهبوط", hint: "1 = متساوية • 1.12 = كل طبقة أبعد بـ12%"},
+  {sec: "core", g: "الصفقات", icon: "layers", items: [
+    {k: "GRID_LAYERS", t: "int", step: 1, min: 1, label: "عدد الصفقات", hint: "أقل = صفقة أكبر وربح أكبر في الدورة"},
+    {k: "GRID_STEP_PERCENT", t: "num", step: 0.05, min: 0.05, u: "%", label: "ربح كل صفقة", hint: "المسافة بين الشراء والبيع"},
+    {k: "GRID_TIER_GROWTH", t: "seg", opts: [[1, "متقاربة"], [1.08, "متوسطة"], [1.12, "متباعدة"], [1.2, "بعيدة"]], label: "تباعدها عند الهبوط"},
   ]},
-  {sec: "core", g: "الاحتياط", icon: "layers", items: [
-    {k: "BOTTOM_RESERVE_PERCENT", t: "int", step: 25, min: 0, max: 100, u: "%", label: "المستعمل منه"},
-    {k: "BOTTOM_LAYERS", t: "int", step: 1, min: 0, max: 50, label: "عدد طبقاته"},
-    {k: "BOTTOM_STEP_PERCENT", t: "num", step: 0.1, min: 0.1, u: "%", label: "الفارق بينها"},
+  {sec: "core", g: "الاحتياط عند الهبوط", icon: "layers", items: [
+    {k: "BOTTOM_LAYERS", t: "int", step: 1, min: 0, max: 50, label: "عدد صفقاته", hint: "0 = لا يُستعمل للهبوط"},
+    {k: "BOTTOM_STEP_PERCENT", t: "num", step: 0.25, min: 0.25, u: "%", label: "المسافة بينها"},
   ]},
-  {sec: "core", g: "تكبير الربح في السوق العرضي", icon: "cyc", toggle: "RANGE_BOOST_ENABLED",
-   note: "كلما كان السوق عرضياً أكثر تكبر صفقات أقرب الطبقات فيكبر ربح الدورة، ويعود الحجم طبيعياً عند بداية الاتجاه. الزيادة من جزء من الاحتياط.", items: [
-    {k: "RANGE_BOOST_MAX", t: "num", step: 0.5, min: 1, max: 20, u: "×", label: "أقصى تكبير"},
-    {k: "RANGE_BOOST_LAYERS", t: "int", step: 1, min: 1, max: 30, label: "الطبقات القريبة"},
-    {k: "RANGE_BOOST_RESERVE_PERCENT", t: "int", step: 10, min: 0, max: 100, u: "%", label: "من الاحتياط بحد أقصى"},
+  {sec: "core", g: "لا يتوقف عن الربح", icon: "cyc", toggle: "ROTATE_ENABLED",
+   note: "إذا نزل السعر تحت كل الصفقات: يبيع جزءاً من عملاته عند كل ارتداد ويشتريه أرخص.", items: [
+    {k: "ROTATE_FRACTION", t: "seg", opts: [[30, "30%"], [50, "50%"], [70, "70%"]], label: "من العملات"},
+    {k: "ROTATE_STEP_PERCENT", t: "seg", opts: [[0.3, "0.3%"], [0.5, "0.5%"], [0.7, "0.7%"]], label: "ربح كل مرة"},
   ]},
-  {sec: "core", g: "تدوير العالق", icon: "cyc", toggle: "ROTATE_ENABLED",
-   note: "حين يتوقف الشراء: يبيع جزءاً من العملات العالقة عند كل ارتداد ويعيد شراءه أرخص، فلا يتوقف الربح.", items: [
-    {k: "ROTATE_FRACTION", t: "int", step: 10, min: 10, max: 80, u: "%", label: "نسبة العملات"},
-    {k: "ROTATE_STEP_PERCENT", t: "num", step: 0.1, min: 0.2, u: "%", label: "الفارق"},
+  {sec: "core", g: "تكبير الربح في السوق الهادئ", icon: "cyc", toggle: "RANGE_BOOST_ENABLED",
+   note: "حين يتذبذب السعر في مكانه تكبر أقرب الصفقات تلقائياً من الاحتياط، وتعود طبيعية عند بداية الهبوط.", items: [
+    {k: "RANGE_BOOST_MAX", t: "seg", opts: [[2, "×2"], [3, "×3"], [5, "×5"], [8, "×8"]], label: "حتى"},
   ]},
-  {sec: "core", g: "جانب العملات", icon: "cyc", toggle: "SELL_GRID_ENABLED",
+  {sec: "core", g: "عملات تتداول بيعاً ثم شراءً", icon: "cyc", toggle: "SELL_GRID_ENABLED",
    note: "عملات تملكها تُباع عند الصعود وتُشترى أرخص عند النزول، فيزيد عددها.", items: [
-    {k: "SELL_GRID_CAPITAL", t: "num", step: 500, min: 0, u: "$", label: "قيمة العملات", hint: "في الحقيقي: SOL في محفظتك خارج الشبكة"},
-    {k: "SELL_GRID_LAYERS", t: "int", step: 1, min: 0, label: "الطبقات", hint: "0 = مثل الشبكة"},
-    {k: "SELL_GRID_STEP_PERCENT", t: "num", step: 0.05, min: 0, u: "%", label: "الفارق", hint: "0 = مثل الشبكة"},
+    {k: "SELL_GRID_CAPITAL", t: "num", step: 500, min: 0, u: "$", label: "قيمتها", hint: "في الحقيقي: SOL في محفظتك خارج الشبكة"},
+    {k: "REBALANCE_ENABLED", t: "bool", label: "تعويض العملات من الأرباح في الصعود"},
   ]},
-  {sec: "core", g: "موازنة العملات", icon: "wallet", toggle: "REBALANCE_ENABLED", needs: "SELL_GRID_ENABLED",
-   needsNote: "يعمل مع جانب العملات فقط.",
-   note: "في الصعود فقط ومن الأرباح فقط: يعيد العملات التي باعها جانب العملات.", items: [
-    {k: "REBALANCE_DRIFT_PERCENT", t: "int", step: 5, min: 2, max: 80, u: "%", label: "تبدأ عند نقص العملات بـ"},
-  ]},
-  {sec: "adv", g: "عام", icon: "power", items: [
-    {k: "SYMBOL", t: "text", label: "الزوج"},
-    {k: "COMPOUND_MODE", t: "seg", opts: [["OFF", "إيقاف"], ["LAYERS", "طبقات"], ["SIZE", "حجم"]], label: "إعادة استثمار الأرباح"},
-  ]},
-  {sec: "adv", g: "فلتر الاتجاه", icon: "shield", toggle: "TREND_FILTER",
-   note: "لا شراء جديد تحت متوسط الأيام المحددة (البيع يستمر). يُستعمل المتوسط أيضاً للموازنة.", items: [
-    {k: "TREND_MA_DAYS", t: "int", step: 5, min: 5, max: 200, u: "يوم", label: "المتوسط"},
-  ]},
-  {sec: "adv", g: "قاطع الانهيار", icon: "shield", toggle: "CRASH_GUARD",
-   note: "هبوط حاد خلال دقائق يوقف الشراء مؤقتاً.", items: [
-    {k: "CRASH_DROP_PERCENT", t: "num", step: 0.5, min: 1, u: "%", label: "نسبة الهبوط"},
-    {k: "CRASH_WINDOW_MIN", t: "int", step: 5, min: 5, u: "د", label: "خلال"},
-    {k: "CRASH_PAUSE_MIN", t: "int", step: 15, min: 15, u: "د", label: "مدة الإيقاف"},
-  ]},
-  {sec: "adv", g: "وقف الخسارة", icon: "shield", items: [
-    {k: "STUCK_STOP_LOSS_PERCENT", t: "num", step: 1, min: 0, u: "%", label: "بيع العالق عند خسارة", hint: "0 = انتظار الارتداد"},
-  ]},
-  {sec: "adv", g: "الإشعارات", icon: "bell", items: [
+  {sec: "adv", g: "الأرباح والإشعارات", icon: "bell", items: [
+    {k: "COMPOUND_MODE", t: "seg", opts: [["OFF", "لا شيء"], ["LAYERS", "صفقات جديدة"], ["SIZE", "تكبير الصفقات"]], label: "الأرباح تتحول إلى"},
     {k: "CYCLE_SUMMARY_MINUTES", t: "int", step: 15, min: 0, u: "د", label: "ملخص الأرباح كل", hint: "0 = بدون"},
     {k: "NOTIFY_EACH_CYCLE", t: "bool", label: "إشعار لكل دورة"},
+  ]},
+  {sec: "adv", g: "حمايات اختيارية", icon: "shield", items: [
+    {k: "TREND_FILTER", t: "bool", label: "لا شراء في الاتجاه الهابط", hint: "يوقف الربح أثناء الهبوط"},
+    {k: "TREND_MA_DAYS", t: "int", step: 5, min: 5, max: 200, u: "يوم", label: "مدة الاتجاه"},
+    {k: "CRASH_GUARD", t: "bool", label: "إيقاف مؤقت عند انهيار مفاجئ"},
+    {k: "STUCK_STOP_LOSS_PERCENT", t: "num", step: 1, min: 0, u: "%", label: "بيع العالق بخسارة عند", hint: "0 = انتظار الارتداد"},
+  ]},
+  {sec: "adv", g: "الزوج", icon: "power", items: [
+    {k: "SYMBOL", t: "text", label: "الزوج"},
   ]},
 ];
 const ICON_SM = {
@@ -592,7 +580,7 @@ const STYLES = {
     a: 0.6, v: {GRID_LAYERS: 15, GRID_STEP_PERCENT: 0.2, GRID_TIER_GROWTH: 1.1, BOTTOM_RESERVE_PERCENT: 100, BOTTOM_LAYERS: 8, BOTTOM_STEP_PERCENT: 1.0,
       ROTATE_ENABLED: true, ROTATE_FRACTION: 50, ROTATE_STEP_PERCENT: 0.5, RANGE_BOOST_ENABLED: true, RANGE_BOOST_MAX: 8, RANGE_BOOST_LAYERS: 5, RANGE_BOOST_RESERVE_PERCENT: 80}},
 };
-const COMMON = {COMPOUND_MODE: "LAYERS", TREND_FILTER: false, STUCK_STOP_LOSS_PERCENT: 0, SELL_GRID_ENABLED: false, REBALANCE_ENABLED: false};
+const COMMON = {BOTTOM_RESERVE_PERCENT: 100, COMPOUND_MODE: "LAYERS", TREND_FILTER: false, STUCK_STOP_LOSS_PERCENT: 0, SELL_GRID_ENABLED: false, REBALANCE_ENABLED: false};
 function applyStyle(d, key, total) {
   const st = STYLES[key];
   Object.assign(d, COMMON, st.v);
@@ -654,14 +642,13 @@ function renderSettings() {
   const s = S.status, el = $("#tab-set");
   if (!s) { el.innerHTML = `<div class="skeleton">—</div>`; return; }
   if (!S.draft) S.draft = {...(s.settings || {})};
-  if (!S.pro) return renderSimple(el, s);
   const d = S.draft, errs = (s.settings_ack && s.settings_ack.version === S.pendingVersion) ? (s.settings_ack.errors || {}) : {};
   const dirty = Object.keys(d).some(k => String(d[k]) !== String(s.settings?.[k]));
   const sw = (k) => `<label class="switch"><input type="checkbox" data-k="${k}" ${d[k] ? "checked" : ""}><i></i></label>`;
   const ctrl = f => {
     const v = d[f.k];
     if (f.t === "bool") return sw(f.k);
-    if (f.t === "seg") return `<div class="seg">${f.opts.map(([o, l]) => `<button data-seg="${f.k}" data-v="${o}" class="${v === o ? "on" : ""}">${l}</button>`).join("")}</div>`;
+    if (f.t === "seg") return `<div class="seg">${f.opts.map(([o, l]) => `<button data-seg="${f.k}" data-v="${o}" class="${String(v) === String(o) ? "on" : ""}">${l}</button>`).join("")}</div>`;
     if (f.t === "text") return `<input class="inp num sym" data-k="${f.k}" data-t="text" autocapitalize="characters" value="${esc(v)}">`;
     return `<div class="stepper"><button data-dec="${f.k}" aria-label="أقل">−</button>
       <div class="sv"><input class="num" data-k="${f.k}" data-t="${f.t}" type="number" inputmode="decimal" step="${f.step}" value="${esc(v)}">${f.u ? `<span>${f.u}</span>` : ""}</div>
@@ -694,10 +681,10 @@ function renderSettings() {
   </div>`;
 
   el.innerHTML = `
-  <button class="advbtn" id="toSimple">→ العودة للإعدادات البسيطة</button>
   <div class="card sumcard" id="sumBox"></div>
+  <div class="presets"><span>تعبئة سريعة:</span>${Object.entries(STYLES).map(([k, st]) => `<button data-style="${k}">${st.name}</button>`).join("")}</div>
   ${core}
-  <button class="advbtn" id="advBtn">${S.showAdv ? "إخفاء الإعدادات المتقدمة ▴" : "الإعدادات المتقدمة ▾"}</button>
+  <button class="advbtn" id="advBtn">${S.showAdv ? "إخفاء الخيارات الإضافية ▴" : "خيارات إضافية ▾"}</button>
   ${adv}${modeCard}
   <div class="savebar ${dirty ? "" : "hidden"}"><button class="btn primary" id="saveBtn">حفظ وإرسال للبوت</button></div>`;
 
@@ -705,7 +692,9 @@ function renderSettings() {
   const allF = FIELDS.flatMap(g => g.items);
   const setVal = (k, v) => { d[k] = v; $(".savebar").classList.remove("hidden"); updateSummary(); };
   $("#advBtn").onclick = () => { S.showAdv = !S.showAdv; renderSettings(); };
-  $("#toSimple").onclick = () => { S.pro = false; renderSettings(); window.scrollTo({top: 0}); };
+  el.querySelectorAll("[data-style]").forEach(b => b.onclick = () => {
+    applyStyle(d, b.dataset.style, (+d.ACTIVE_CAPITAL || 0) + (+d.RESERVE_CAPITAL || 0));
+    $(".savebar")?.classList.remove("hidden"); renderSettings(); toast("طُبّق أسلوب «" + STYLES[b.dataset.style].name + "» — راجع ثم احفظ"); });
   el.querySelectorAll("input[data-k]").forEach(i => i.oninput = () => {
     const k = i.dataset.k;
     if (i.type === "checkbox") { d[k] = i.checked; renderSettings(); return; }
@@ -722,7 +711,7 @@ function renderSettings() {
   };
   el.querySelectorAll("[data-inc]").forEach(b => b.onclick = () => bump(b.dataset.inc, 1));
   el.querySelectorAll("[data-dec]").forEach(b => b.onclick = () => bump(b.dataset.dec, -1));
-  el.querySelectorAll("[data-seg]").forEach(b => b.onclick = () => { d[b.dataset.seg] = b.dataset.v; renderSettings(); });
+  el.querySelectorAll("[data-seg]").forEach(b => b.onclick = () => { const v = b.dataset.v; d[b.dataset.seg] = isNaN(+v) ? v : +v; renderSettings(); });
   $("#saveBtn") && ($("#saveBtn").onclick = saveSettings);
   $("#toLive") && ($("#toLive").onclick = () => modal({title: "⚠ التداول الحقيقي", danger: true, requireText: "LIVE", confirm: "تفعيل الحقيقي",
     body: "سيستخدم البوت أموالك الحقيقية على Binance. تأكد أنك جرّبت المحاكاة بما يكفي، وأن مفتاح API مقيّد بعنوان IP الخادم ولا يملك صلاحية السحب.",
@@ -733,22 +722,16 @@ function renderSettings() {
 // ملخص فوري في أعلى الإعدادات
 function updateSummary() {
   const d = S.draft, box = $("#sumBox"); if (!d || !box) return;
-  const n = Math.max(1, +d.GRID_LAYERS || 1), g = Math.max(1, +d.GRID_TIER_GROWTH || 1);
-  const ov = (+d.ACTIVE_CAPITAL || 0) / n, ppc = ov * (+d.GRID_STEP_PERCENT || 0) / 100;
-  let p = 1, gap = (+d.GRID_STEP_PERCENT || 0) / 100;
-  for (let i = 0; i < n; i++) { p *= (1 - gap); gap *= g; }
-  const bl = +d.BOTTOM_LAYERS || 0, bs = (+d.BOTTOM_STEP_PERCENT || 0) / 100;
-  const used = (+d.RESERVE_CAPITAL || 0) * (+d.BOTTOM_RESERVE_PERCENT || 0) / 100;
-  const deep = used > 0 && bl > 0 ? (1 - p * Math.pow(1 - bs, bl)) * 100 : (1 - p) * 100;
+  const price = S.status?.price || 0, f = planFacts(d, price);
   const total = (+d.ACTIVE_CAPITAL || 0) + (+d.RESERVE_CAPITAL || 0) + (d.SELL_GRID_ENABLED ? (+d.SELL_GRID_CAPITAL || 0) : 0);
-  const price = S.status?.price || 0;
+  const ov = (+d.ACTIVE_CAPITAL || 0) / Math.max(1, +d.GRID_LAYERS || 1);
   box.innerHTML = `<div class="sumtop"><span>رأس المال الكلي</span><b class="num">$${nf(total, 0)}</b></div>
     <div class="sumgrid">
-      <div><span>الصفقة</span><b class="num">$${nf(ov)}</b></div>
-      <div><span>ربح الدورة</span><b class="num pos">$${nf(ppc, 2)}</b></div>
-      <div><span>يغطي هبوطاً</span><b class="num">${nf(deep, 1)}%</b></div>
+      <div><span>الصفقة</span><b class="num">$${nf(ov, 0)}</b></div>
+      <div><span>ربح الدورة</span><b class="num pos">$${nf(f.ppc, 2)}${f.maxppc > f.ppc * 1.05 ? `<small> → ${nf(f.maxppc, 2)}</small>` : ""}</b></div>
+      <div><span>يشتري حتى</span><b class="num">${f.floor ? nf(f.floor, 2) : nf(f.deep, 0) + "%"}</b></div>
     </div>
-    ${price ? `<div class="muted sumnote">يشتري حتى سعر <b class="num">${nf(price * (1 - deep / 100), pdec(price))}</b> ثم ${d.ROTATE_ENABLED ? "يدوّر العالق فلا يتوقف الربح" : "يتوقف الشراء وينتظر الارتداد"}</div>` : ""}`;
+    <div class="muted sumnote">يغطي هبوطاً ${nf(f.deep, 0)}%، ثم ${d.ROTATE_ENABLED ? "يستمر في الربح بتداول جزء من عملاته" : "يتوقف عن الشراء وينتظر الارتداد"}.${f.maxppc > f.ppc * 1.05 ? " في السوق الهادئ يكبر ربح الدورة تلقائياً." : ""}</div>`;
 }
 
 /* =====================================================================
