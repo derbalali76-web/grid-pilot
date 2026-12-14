@@ -482,6 +482,9 @@ class Engine:
         self.recenters = st.get("recenters", 0)
         self.pending_respace = False
         self.rotating = st.get("rotating", False)
+        self.boost_mult = D(st.get("boost_mult", "1"))
+        self.boost_info = st.get("boost_info", {})
+        self.boost_checked_at = 0.0
         self.hunt_cycles = st.get("hunt_cycles", 0)
         self.hedge_extra_qty = D(st.get("hedge_extra_qty", "0"))
         self.dyn_step = D(st["dyn_step"]) if st.get("dyn_step") else None
@@ -513,7 +516,7 @@ class Engine:
             "stop_exits": self.stop_exits, "stop_loss_total": str(self.stop_loss_total),
             "hedge": self.hedge_state, "hedge_on": self.hedge_on,
             "hedge_opened_at": self.hedge_opened_at, "recentering": self.recentering, "recenters": self.recenters,
-            "hunt_cycles": self.hunt_cycles, "rotating": self.rotating, "hedge_extra_qty": str(self.hedge_extra_qty),
+            "hunt_cycles": self.hunt_cycles, "rotating": self.rotating, "boost_mult": str(self.boost_mult), "boost_info": self.boost_info, "hedge_extra_qty": str(self.hedge_extra_qty),
             "dyn_step": None if self.dyn_step is None else str(self.dyn_step), "regime": self.regime,
             "hedge_trigger": None if self.hedge_trigger is None else str(self.hedge_trigger),
             "sell_grid": self.sg,
@@ -587,6 +590,77 @@ class Engine:
         if prev is not None and abs(step - prev) / prev > D("0.5"):
             log.info("Adaptive step %.3f%% → %.3f%% (ATR %.2f%%, ER %.2f)", prev * 100, step * 100, atr * 100, er)
 
+    # ---------------- تكبير الطبقات القريبة في السوق العرضي ----------------
+    def boost_budget(self):
+        pct = D(getattr(self.s, "RANGE_BOOST_RESERVE_PERCENT", 50) or 0) / HUNDRED
+        base = self.order_value("GRID")
+        held = sum((max(ZERO, t.cost - base) for t in self.trades if t.kind == "GRID" and t.qty > 0), ZERO)
+        return max(ZERO, (D(self.s.RESERVE_CAPITAL) - self.reserve_in_use) * pct - held)
+
+    def update_boost(self):
+        """كلما كان السوق عرضياً أكثر (Efficiency Ratio منخفض) تكبر صفقات الطبقات القريبة من السعر،
+        بحد أقصى ما يسمح به جزء الاحتياط المخصص. عند بداية اتجاه يعود الحجم طبيعياً قبل التنفيذ."""
+        if not getattr(self.s, "RANGE_BOOST_ENABLED", False):
+            if self.boost_mult != ONE:
+                self.boost_mult = ONE
+                self.boost_info = {}
+                self._resize_near_buys()
+            return
+        now = time.time()
+        if now - self.boost_checked_at < 1800:
+            return
+        self.boost_checked_at = now
+        n = int(getattr(self.s, "RANGE_HOURS", 12) or 12)
+        try:
+            k = self.ex.hourly_candles(n)
+        except Exception as e:
+            log.warning("Range boost data error: %s", e)
+            return
+        if len(k) < max(3, n // 2):
+            return
+        closes = [c for _, _, c in k]
+        path = sum((abs(closes[i] - closes[i - 1]) for i in range(1, len(closes))), ZERO)
+        er = abs(closes[-1] - closes[0]) / path if path > 0 else ONE
+        th = D(getattr(self.s, "RANGE_ER_THRESHOLD", 0.3) or 0.3)
+        mx = max(ONE, D(getattr(self.s, "RANGE_BOOST_MAX", 5) or 1))
+        layers = max(1, int(getattr(self.s, "RANGE_BOOST_LAYERS", 5) or 5))
+        strength = min(ONE, max(ZERO, (th - er) / th))  # 0 = اتجاه، 1 = عرضي تماماً
+        m = ONE + (mx - ONE) * strength
+        base = self.order_value("GRID")
+        cap = ONE + self.boost_budget() / (D(layers) * base) if base > 0 else ONE
+        m = min(m, cap)
+        if self.buys_blocked or (er >= th and closes[-1] < closes[0]):
+            m = ONE  # هبوط باتجاه: لا تكبير
+        m = m.quantize(D("0.01"))
+        prev, self.boost_mult = self.boost_mult, m
+        self.boost_info = {"er": float(er), "mult": float(m), "cap": float(cap)}
+        if prev == ZERO or abs(m - prev) / max(prev, ONE) >= D("0.15"):
+            if m != prev:
+                log.info("Range boost x%.2f → x%.2f (ER %.2f)", prev, m, er)
+            self._resize_near_buys()
+
+    def _near_rank(self, t):
+        cands = sorted((x for x in self.trades if x.kind == "GRID" and not x.stuck
+                        and x.status in (BUY_OPEN, BUY_PENDING)), key=lambda x: x.buy_price, reverse=True)
+        for i, x in enumerate(cands):
+            if x is t:
+                return i
+        return 10 ** 6
+
+    def _resize_near_buys(self):
+        layers = max(1, int(getattr(self.s, "RANGE_BOOST_LAYERS", 5) or 5))
+        near = sorted((x for x in self.trades if x.kind == "GRID" and not x.stuck and x.status == BUY_OPEN),
+                      key=lambda x: x.buy_price, reverse=True)[:layers + 2]
+        for t in near:
+            if t in self.trades and t.status == BUY_OPEN and self._cancel(t) != "FILLED" and t in self.trades:
+                self.place_buy(t)
+
+    def grid_buy_value(self, t):
+        base = self.order_value("GRID")
+        if self.boost_mult > ONE and self._near_rank(t) < max(1, int(getattr(self.s, "RANGE_BOOST_LAYERS", 5) or 5)):
+            return base * self.boost_mult
+        return base
+
     def order_value(self, kind="GRID"):
         if kind == "GRID":
             return (D(self.s.ACTIVE_CAPITAL) + self.capital_bonus) / D(max(1, int(self.s.GRID_LAYERS)))
@@ -636,6 +710,8 @@ class Engine:
         t.status = BUY_PENDING
         if not self.can_buy_trade(t):
             return False
+        if t.kind == "GRID" and not t.fragment and (self.boost_mult > ONE or t.order_value > self.order_value("GRID")):
+            t.order_value = self.grid_buy_value(t)
         f = self.f
         price = floor_step(t.buy_price, f.tick)
         for _ in range(int(self.s.MAX_REPRICE_ATTEMPTS)):
@@ -1331,6 +1407,7 @@ class Engine:
         self.check_fee()
         self.sync_orders()
         self.update_regime()
+        self.update_boost()
         self.manage_hedge(mid)
         self.update_guards(mid)
         self.hunt_trail()
@@ -1661,6 +1738,9 @@ class Engine:
             "start_equity": float(self.start_equity or 0),
             "base_balance": float(base), "quote_balance": float(quote),
             "base_ratio": float(base_val / equity * HUNDRED) if equity > 0 else 0.0,
+            "boost": {"enabled": bool(getattr(self.s, "RANGE_BOOST_ENABLED", False)), **self.boost_info,
+                      "mult": float(self.boost_mult), "value": float(self.order_value() * self.boost_mult),
+                      "profit": float(self.order_value() * self.boost_mult * self.step_pct("GRID"))},
             "regime": {**self.regime, "adaptive": bool(getattr(self.s, "ADAPTIVE_STEP", False)),
                        "step_now": float(self.step_pct("GRID") * 100)},
             "hedge": {"enabled": False, "on": self.hedge_on,

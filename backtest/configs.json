@@ -490,5 +490,25 @@
    "ROTATE_FRACTION": 50,
    "ROTATE_STEP_PERCENT": 0.5
   }
+ },
+ "RB": {
+  "title": "R50 + تكبير الطبقات القريبة في العرضي (حتى ×5، 5 طبقات، 50% من الاحتياط)",
+  "settings": {
+   "GRID_LAYERS": 20,
+   "GRID_STEP_PERCENT": 0.2,
+   "GRID_TIER_GROWTH": 1.12,
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 2000,
+   "BOTTOM_RESERVE_PERCENT": 100,
+   "BOTTOM_LAYERS": 10,
+   "BOTTOM_STEP_PERCENT": 1.0,
+   "ROTATE_ENABLED": true,
+   "ROTATE_FRACTION": 50,
+   "ROTATE_STEP_PERCENT": 0.5,
+   "RANGE_BOOST_ENABLED": true,
+   "RANGE_BOOST_MAX": 5,
+   "RANGE_BOOST_LAYERS": 5,
+   "RANGE_BOOST_RESERVE_PERCENT": 50
+  }
  }
 }

@@ -364,6 +364,7 @@ function renderDash() {
     <div class="big">${usd(total)}</div>
     <div class="sub"><span>${s.cycles} دورة</span><span>≈ <b>${usd(s.profit_per_cycle, 3)}</b> / دورة</span>
       <span>غير محقق <b class="${s.unrealized >= 0 ? "pos" : "neg"}">${usd(s.unrealized)}</b></span></div>
+    ${s.boost && s.boost.enabled ? `<div class="sub" style="margin-top:6px">${s.boost.mult > 1 ? `<span class="pos">⚡ سوق عرضي: تكبير ×${nf(s.boost.mult, 2)} • الدورة القريبة ≈ <b>${usd(s.boost.profit, 2)}</b></span>` : `<span>التكبير متوقف (السوق ليس عرضياً)</span>`}</div>` : ""}
   </div>
 
   <div class="card">
@@ -516,6 +517,12 @@ const FIELDS = [
     {k: "BOTTOM_RESERVE_PERCENT", t: "int", step: 25, min: 0, max: 100, u: "%", label: "المستعمل منه"},
     {k: "BOTTOM_LAYERS", t: "int", step: 1, min: 0, max: 50, label: "عدد طبقاته"},
     {k: "BOTTOM_STEP_PERCENT", t: "num", step: 0.1, min: 0.1, u: "%", label: "الفارق بينها"},
+  ]},
+  {sec: "core", g: "تكبير الربح في السوق العرضي", icon: "cyc", toggle: "RANGE_BOOST_ENABLED",
+   note: "كلما كان السوق عرضياً أكثر تكبر صفقات أقرب الطبقات فيكبر ربح الدورة، ويعود الحجم طبيعياً عند بداية الاتجاه. الزيادة من جزء من الاحتياط.", items: [
+    {k: "RANGE_BOOST_MAX", t: "num", step: 0.5, min: 1, max: 20, u: "×", label: "أقصى تكبير"},
+    {k: "RANGE_BOOST_LAYERS", t: "int", step: 1, min: 1, max: 30, label: "الطبقات القريبة"},
+    {k: "RANGE_BOOST_RESERVE_PERCENT", t: "int", step: 10, min: 0, max: 100, u: "%", label: "من الاحتياط بحد أقصى"},
   ]},
   {sec: "core", g: "تدوير العالق", icon: "cyc", toggle: "ROTATE_ENABLED",
    note: "حين يتوقف الشراء: يبيع جزءاً من العملات العالقة عند كل ارتداد ويعيد شراءه أرخص، فلا يتوقف الربح.", items: [
@@ -827,6 +834,7 @@ const Demo = {
     const settings = {SYMBOL: "SOLFDUSD", ACTIVE_CAPITAL: 6000, RESERVE_CAPITAL: 2000, GRID_LAYERS: 30, GRID_STEP_PERCENT: .2,
       BOTTOM_STEP_PERCENT: .15, STUCK_DISTANCE_PERCENT: 10, GRID_TIER_GROWTH: 1, COMPOUND_MODE: "SIZE", BOTTOM_LAYERS: 5, BOTTOM_RESERVE_PERCENT: 25,
       STUCK_EXIT_PROFIT_PERCENT: .2, OFFSET_MIN_APPLY: 1, COMPOUND_SIZE_MIN: 10, CANCEL_BUYS_ON_FEE_CHANGE: true, NOTIFY_EACH_CYCLE: false, CYCLE_SUMMARY_MINUTES: 60,
+      RANGE_BOOST_ENABLED: true, RANGE_BOOST_MAX: 5, RANGE_BOOST_LAYERS: 5, RANGE_BOOST_RESERVE_PERCENT: 50,
       ROTATE_ENABLED: true, ROTATE_FRACTION: 50, ROTATE_STEP_PERCENT: 0.5,
       SELL_GRID_ENABLED: true, SELL_GRID_CAPITAL: 5000, SELL_GRID_LAYERS: 0, SELL_GRID_STEP_PERCENT: 0, REBALANCE_ENABLED: true, REBALANCE_DRIFT_PERCENT: 15,
       TREND_FILTER: true, TREND_MA_DAYS: 50, CRASH_GUARD: true, CRASH_DROP_PERCENT: 3, CRASH_WINDOW_MIN: 15, CRASH_PAUSE_MIN: 60, STUCK_STOP_LOSS_PERCENT: 0};
@@ -837,6 +845,7 @@ const Demo = {
       base_balance: 21.63, quote_balance: 4920, base_ratio: 38.5, fee: {maker: 0, frozen: false, checked_at: now / 1000},
       stuck: [{id: 4, buy: 158.92, sell: 159.24, qty: 1.18, offset: 6.1, dist: 11.85}, {id: 5, buy: 158.6, sell: 158.92, qty: 1.18, offset: 0, dist: 11.62}, {id: 6, buy: 158.28, sell: 158.6, qty: 1.18, offset: 0, dist: 11.4}],
       ladder: {}, history: hist, settings,
+      boost: {enabled: true, mult: 2.07, er: 0.12, value: 387.5, profit: 0.78},
       sell_grid: {enabled: true, layers: 30, coins: 31.4, cash: 640, start_coins: 35.1, coin_equiv: 35.9, cycles: 287, coin_gain: 0.82, rebalance: true, rebal_count: 2, rebal_spent: 18.4},
       hedge: {enabled: false, on: false, qty: 0, pnl: 0, hunt_cycles: 214, hunt_lots: 6, rotating: true},
       guards: {trend_on: true, trend_bearish: false, trend_ma: 138.4, crash_on: true, crash_until: 0, buys_blocked: false, stop_pct: 0, stop_exits: 0, stop_loss_total: 0}, settings_ack: {version: null, errors: {}}, allow_live_switch: false, last_error: "", server_time_ms: now};
