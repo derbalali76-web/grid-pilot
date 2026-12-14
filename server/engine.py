@@ -564,6 +564,12 @@ class Engine:
         if kind == "GRID" and self.dyn_step is not None and (getattr(self.s, "ADAPTIVE_STEP", False)
                                                               or str(getattr(self.s, "STEP_MODE", "MANUAL")).upper() == "AUTO"):
             return self.dyn_step
+        if kind == "BOTTOM" and getattr(self.s, "BOTTOM_ADAPTIVE", False):
+            # الاحتياط المتكيّف: 1% في الهبوط الهادئ ويتسع مع قوة الاتجاه حتى BOTTOM_STEP_MAX
+            tr = getattr(self, "trend_strength", ZERO) or ZERO
+            b = D(str(self.s.BOTTOM_STEP_PERCENT)) / HUNDRED
+            mx = D(str(getattr(self.s, "BOTTOM_STEP_MAX", 3.0))) / HUNDRED
+            return min(mx, b * (ONE + D(str(getattr(self.s, "BOTTOM_TREND_K", 2))) * tr))
         return D(self.s.GRID_STEP_PERCENT if kind == "GRID" else self.s.BOTTOM_STEP_PERCENT) / HUNDRED
 
     def sell_pct(self, kind):
@@ -571,6 +577,12 @@ class Engine:
         if (kind == "GRID" and self.dyn_sell_step is not None and getattr(self.s, "SELL_FOLLOWS_NOISE", True)
                 and str(getattr(self.s, "STEP_MODE", "MANUAL")).upper() == "AUTO"):
             return self.dyn_sell_step
+        if kind == "BOTTOM" and getattr(self.s, "BOTTOM_ADAPTIVE", False):
+            # البيع: يضيق في الهدوء (يدور أسرع) ويتسع مع الاتجاه حتى الفارق الأساسي
+            tr = getattr(self, "trend_strength", ZERO) or ZERO
+            lo = D(str(getattr(self.s, "BOTTOM_SELL_MIN", 0.5))) / HUNDRED
+            b = D(str(self.s.BOTTOM_STEP_PERCENT)) / HUNDRED
+            return min(b, lo + (b - lo) * tr)
         return self.step_pct(kind)
 
     def layer_gap(self, depth):
@@ -615,6 +627,7 @@ class Engine:
             trend = max(ZERO, (er_eff - th) / (ONE - th))   # 0 في العرضي (لا تباعد)، 1 في الاتجاه الصافي
             step = min(hi, base * (ONE + D(3) * trend))      # الشراء: يتسع فقط حين يبدأ اتجاه حقيقي
             self.dyn_sell_step = min(hi, base)              # البيع: يتبع التذبذب فقط
+            self.trend_strength = trend
             self.regime_dir = "down" if closes[-1] < closes[0] else "up"
             self.regime_er = er_eff
         else:

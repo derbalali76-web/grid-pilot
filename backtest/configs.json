@@ -532,5 +532,22 @@
   "settings": {
    "MAX_COIN_PERCENT": 35
   }
+ },
+ "K0": {
+  "title": "الحالي: احتياط ثابت 1%",
+  "settings": {}
+ },
+ "K1": {
+  "title": "احتياط متكيّف: شراء 1→3%، بيع 0.5→1%",
+  "settings": {
+   "BOTTOM_ADAPTIVE": true
+  }
+ },
+ "K2": {
+  "title": "احتياط متكيّف: شراء فقط (بيع 1% ثابت)",
+  "settings": {
+   "BOTTOM_ADAPTIVE": true,
+   "BOTTOM_SELL_MIN": 1.0
+  }
  }
 }
