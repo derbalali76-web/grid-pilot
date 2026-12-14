@@ -1,0 +1,15 @@
+name: Server logs
+on:
+  workflow_dispatch:
+jobs:
+  logs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read bot status and logs (read-only)
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          SSHPASS: ${{ secrets.SERVER_PASSWORD }}
+        run: |
+          sudo apt-get install -y -qq sshpass >/dev/null
+          O="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20"
+          sshpass -e ssh $O root@$HOST "systemctl status gridbot --no-pager | head -12; echo ----FILES; ls -la /opt/gridbot/server/*.json 2>/dev/null | grep -v firebase; echo ----LOG; journalctl -u gridbot --since '-90 min' --no-pager | grep -v -i 'api_key\|secret' | tail -200"
