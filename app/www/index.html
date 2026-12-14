@@ -140,6 +140,17 @@ main{padding:4px 16px calc(96px + var(--safe-b));max-width:640px;margin:0 auto}
 .stylebtn b{display:block;font-size:16px;margin-bottom:2px}.stylebtn small{color:var(--mute);font-size:12.5px;line-height:1.5}
 .stylebtn.on{border-color:var(--gold);background:linear-gradient(160deg,rgba(240,185,11,.12),var(--bg2))}.stylebtn.on b{color:var(--gold2)}
 .plan ul{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:10px}.plan li{font-size:14px;line-height:1.7}
+.cmp{padding:12px 14px;margin-bottom:10px}
+.hero.cmp .big{font-size:38px;margin:2px 0}.hero.cmp .lbl{margin-top:6px}
+.hrow{display:flex;justify-content:space-between;align-items:center}.hprice{font-size:17px;font-weight:800;color:var(--text)}
+.mhead{display:flex;align-items:center;gap:8px;margin-bottom:10px}.mdesc{font-size:11.5px;line-height:1.4;flex:1}
+.grid3.tight{margin-top:10px}.grid3.tight div{padding:6px 8px}.grid3.tight b{font-size:14px}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.tiles div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 8px 10px;text-align:center}
+.tiles span{display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--mute);font-size:11px}.tiles .ico{width:16px;height:16px}
+.tiles b{display:block;font-size:17px;margin-top:4px}.tiles .bad{border-color:rgba(255,92,110,.5)}.tiles .bad b{color:var(--red)}
+.pool .phead{margin-bottom:8px;font-size:14px}.poolbtns.sm{margin-top:0}.poolbtns.sm button{padding:9px 4px;font-size:12px}
+.controls.sm{margin-bottom:4px}.controls.sm .cbtn{padding:10px 4px;font-size:13px}
 .mpill{font-size:12.5px;font-weight:800;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);padding:4px 10px;border-radius:999px}
 .erbar{position:relative;height:8px;border-radius:99px;background:linear-gradient(to left,var(--green),var(--gold),var(--red))}
 .erbar i{position:absolute;top:-4px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(0,0,0,.4);margin-right:-8px}
@@ -382,64 +393,49 @@ function renderDash() {
   const s = S.status, el = $("#tab-dash");
   if (!s) { el.innerHTML = `<div class="skeleton">بانتظار أول تحديث من البوت…</div>`; return; }
   const total = s.realized + s.offset_pool;
-  const eqDelta = s.start_equity ? s.equity - s.start_equity : 0;
   const ctl = s.control, stateTxt = {RUNNING: "يعمل", PAUSED: "متوقف مؤقتاً", STOPPED: "متوقف"}[ctl];
-  const ratio = Math.max(0, Math.min(100, s.base_ratio || 0));
-  const feePct = s.fee.maker == null ? "غير معروفة" : `${(s.fee.maker * 100).toFixed(3)}%`;
+  const m = s.market || {}, [mName, mColor, mDesc] = MSTATE[m.state] || MSTATE.range;
+  const er = Math.max(0, Math.min(1, m.er || 0)) * 100;
   el.innerHTML = `
-  <div class="card hero">
-    <span class="state-pill st-${ctl}">● ${stateTxt}</span>
-    <div class="lbl">إجمالي الأرباح المحققة</div>
+  <div class="card hero cmp">
+    <div class="hrow"><span class="state-pill st-${ctl}">● ${stateTxt}</span><span class="hprice num">${nf(s.price, pdec(s.price))}</span></div>
+    <div class="lbl">الأرباح المحققة</div>
     <div class="big">${usd(total)}</div>
-    <div class="sub"><span>${s.cycles} دورة</span><span>≈ <b>${usd(s.profit_per_cycle, 3)}</b> / دورة</span>
-      <span>غير محقق <b class="${s.unrealized >= 0 ? "pos" : "neg"}">${usd(s.unrealized)}</b></span></div>
-    ${s.boost && s.boost.enabled ? `<div class="sub" style="margin-top:6px">${s.boost.mult > 1 ? `<span class="pos">⚡ سوق عرضي: تكبير ×${nf(s.boost.mult, 2)} • الدورة القريبة ≈ <b>${usd(s.boost.profit, 2)}</b></span>` : `<span>التكبير متوقف (السوق ليس عرضياً)</span>`}</div>` : ""}
+    <div class="sub"><span>اليوم <b class="pos">${usd(s.today_profit || 0)}</b></span><span>غير محقق <b class="${s.unrealized >= 0 ? "pos" : "neg"}">${usd(s.unrealized)}</b></span></div>
   </div>
 
-  <div class="card">
-    <div class="price-row"><div><div class="muted">${esc(s.symbol)}</div><div class="p num">${nf(s.price, pdec(s.price))}</div></div>
-    <div class="ba num" style="text-align:left">Bid ${nf(s.bid, pdec(s.bid))}<br>Ask ${nf(s.ask, pdec(s.ask))}</div></div>
-  </div>
-
-  ${marketHtml(s)}
-
-  <div class="grid2" style="margin-bottom:12px">
-    <div class="kpi"><div class="k">${I.cyc} الدورات</div><div class="v num">${s.cycles}</div><div class="s">شبكة ${s.grid_cycles} • قاع ${s.bottom_cycles}</div></div>
-    <div class="kpi ${s.stuck_count ? "alert" : ""}"><div class="k">${I.lock} صفقات عالقة</div><div class="v num ${s.stuck_count ? "neg" : ""}">${s.stuck_count}</div><div class="s">${s.stuck_count ? "شبكة القاع نشطة" : "لا توجد"}</div></div>
-    <div class="kpi"><div class="k">${I.pool} ربح اليوم</div><div class="v pos">${usd(s.today_profit || 0)}</div><div class="s">${s.today_cycles || 0} دورة اليوم</div></div>
-    <div class="kpi"><div class="k">${I.layers} الطبقات</div><div class="v num">${s.layers}${s.extra_layers ? ` <small class="pos">+${s.extra_layers}</small>` : ""}</div><div class="s">صفقة ${usd(s.order_value)}</div></div>
-  </div>
-
-  ${poolHtml(s)}
-
-  <div class="card"><h3>منحنى الأرباح <span class="num" style="color:var(--gold2)">${usd(total)}</span></h3>${profitChart(s.history)}</div>
-
-  <div class="card"><h3>توازن المحفظة <span class="num">${usd(s.equity)}</span></h3>
-    <div class="ring-wrap">
-      <div class="ring" style="background:conic-gradient(var(--violet) 0 ${ratio}%, var(--green) ${ratio}% 100%)"><span class="num">${ratio.toFixed(0)}%</span></div>
-      <div class="legend">
-        <div><i style="background:var(--violet)"></i>${esc(s.base_asset)} <b class="num">${nf(s.base_balance, 3)}</b></div>
-        <div><i style="background:var(--green)"></i>${esc(s.quote_asset)} <b class="num">${nf(s.quote_balance)}</b></div>
-        <div>${I.wallet} التغير <b class="${eqDelta >= 0 ? "pos" : "neg"}">${usd(eqDelta)}</b></div>
-        <div>${I.coin} احتياطي مستخدم <b>${usd(s.reserve_in_use)}</b></div>
-      </div>
+  <div class="card cmp">
+    <div class="mhead"><span class="mpill" style="--c:${mColor}">● ${mName}</span><span class="muted mdesc">${mDesc}</span></div>
+    <div class="erbar"><i style="right:${er.toFixed(0)}%"></i></div>
+    <div class="grid3 tight">
+      <div><span>المسافة</span><b class="num">${nf(m.step || 0, 2)}%</b></div>
+      <div><span>الصفقة القريبة</span><b class="num">×${nf(m.mult || 1, 2)}</b></div>
+      <div><span>من الاحتياط</span><b class="num">${usd(m.lent || 0, 0)}</b></div>
     </div>
   </div>
 
-  <div class="card"><h3>التحكم</h3>
-    <div class="controls">
-      <button class="cbtn go ${ctl === "RUNNING" ? "active" : ""}" data-cmd="start">${I.play}تشغيل</button>
-      <button class="cbtn pa ${ctl === "PAUSED" ? "active" : ""}" data-cmd="pause">${I.pause}إيقاف مؤقت</button>
-      <button class="cbtn stp ${ctl === "STOPPED" ? "active" : ""}" data-cmd="stop">${I.stop}إيقاف كامل</button>
+  <div class="tiles">
+    <div><span>${I.cyc}الدورات</span><b class="num">${s.cycles}</b></div>
+    <div class="${s.stuck_count ? "bad" : ""}"><span>${I.lock}العالق</span><b class="num">${s.stuck_count}</b></div>
+    <div><span>${I.layers}الصفقات</span><b class="num">${s.layers}</b></div>
+    <div><span>${I.coin}الصفقة</span><b class="num">${usd(s.order_value, 0)}</b></div>
+  </div>
+
+  <div class="card cmp pool">
+    <div class="phead"><b>صندوق التخفيض <span class="num" style="color:var(--gold2)">${usd(s.offset_pool)}</span></b></div>
+    <div class="poolbtns sm">
+      <button data-pool="STUCK" ${s.stuck_count ? "" : "disabled"}>تخفيض العالق</button>
+      <button data-pool="PROFIT">إلى الرصيد</button>
+      <button data-pool="LAYERS">صفقات جديدة</button>
     </div>
-    <div class="fee ${s.fee.frozen ? "bad" : ""}" style="margin-top:14px">
-      <div class="shield">${I.shield}</div>
-      <div><b>درع الرسوم: ${s.fee.frozen ? "الشراء مجمّد" : "سليم"}</b><div class="muted">عمولة Maker: <span class="num">${feePct}</span></div></div>
-    </div>
-    ${guardsHtml(s.guards, s.hedge)}
-    ${(s.base_balance > 0 && s.stuck_count) ? `<button class="btn ghost" id="recenterBtn" style="margin-top:12px">↻ إعادة التمركز حول السعر الحالي</button>` : ""}
-    ${s.last_error ? `<div class="muted" style="margin-top:10px;color:var(--red)">آخر خطأ: <span class="num">${esc(s.last_error)}</span></div>` : ""}
-  </div>`;
+  </div>
+
+  <div class="controls sm">
+    <button class="cbtn go ${ctl === "RUNNING" ? "active" : ""}" data-cmd="start">${I.play}تشغيل</button>
+    <button class="cbtn pa ${ctl === "PAUSED" ? "active" : ""}" data-cmd="pause">${I.pause}إيقاف مؤقت</button>
+    <button class="cbtn stp ${ctl === "STOPPED" ? "active" : ""}" data-cmd="stop">${I.stop}إيقاف كامل</button>
+  </div>
+  ${s.last_error ? `<div class="muted" style="margin-top:8px;color:var(--red);font-size:12px">آخر خطأ: <span class="num">${esc(s.last_error)}</span></div>` : ""}`;
   el.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => onControl(b.dataset.cmd));
   el.querySelectorAll("[data-pool]").forEach(b => b.onclick = () => {
     const k = b.dataset.pool, txt = {STUCK: "يُخصم المبلغ من تكلفة أغلى صفقة عالقة فينخفض سعر بيعها.", PROFIT: "يُضاف المبلغ إلى الأرباح المحققة.", LAYERS: "تُفتح صفقات شراء جديدة تحت الاحتياط بهذا المبلغ."}[k];
@@ -568,6 +564,7 @@ function renderGrid() {
     <div class="legend" style="display:grid;grid-template-columns:1fr 1fr;margin-top:10px">
       <div><i style="background:var(--green)"></i>أوامر شراء</div><div><i style="background:var(--gold)"></i>أوامر بيع</div>
       <div><i style="background:var(--blue)"></i>شراء الاحتياط</div><div><i style="background:var(--violet)"></i>بيع الاحتياط</div></div></div>
+  <div class="card"><h3>منحنى الأرباح <span class="num" style="color:var(--gold2)">${usd(s.realized + s.offset_pool)}</span></h3>${profitChart(s.history)}</div>
   <div class="card"><h3>الصفقات العالقة <span class="num">${s.stuck_count}</span></h3>
     ${stuck || `<div class="muted">لا توجد صفقات عالقة. ✓</div>`}
     ${s.stuck_count ? `<div class="muted" style="margin-top:10px;line-height:1.7">أرباح شبكة الاحتياط والتدوير (${usd(s.bottom_profit_total)}) تذهب إلى صندوق التخفيض، وتقرر من اللوحة: تخفيض العالق، أو ربح، أو طبقات جديدة.</div>` : ""}
