@@ -643,7 +643,7 @@ class Engine:
             return
         if now < self.boost_paused_until:
             return
-        if now - self.boost_checked_at < 1800:
+        if now - self.boost_checked_at < 900:
             return
         self.boost_checked_at = now
         n = int(getattr(self.s, "RANGE_HOURS", 12) or 12)
@@ -665,8 +665,10 @@ class Engine:
         base = self.order_value("GRID")
         cap = ONE + self.boost_budget() / (D(layers) * base) if base > 0 else ONE
         m = min(m, cap)
-        if self.buys_blocked or (er >= th and closes[-1] < closes[0]):
-            m = ONE  # هبوط باتجاه: لا تكبير
+        er = max(er, self.regime_er or ZERO)  # نفس مقياس حالة السوق (يشمل الاتجاه القصير)
+        m = min(ONE + (mx - ONE) * min(ONE, max(ZERO, (th - er) / th)), cap)
+        if self.buys_blocked or er >= th:
+            m = ONE  # بداية أي اتجاه (صعوداً أو هبوطاً): الاحتياط يستعيد ماله
         m = m.quantize(D("0.01"))
         prev, self.boost_mult = self.boost_mult, m
         self.boost_info = {"er": float(er), "mult": float(m), "cap": float(cap)}
