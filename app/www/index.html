@@ -423,6 +423,7 @@ function coinSideHtml(s) {
 function guardsHtml(g, h) {
   if (!g) return "";
   const items = [];
+  if (h && h.rotating) items.push(`<b class="pos">تدوير العالق يعمل</b> (<span class="num">${h.hunt_cycles}</span> دورة)`);
   if (h && h.enabled) items.push(h.on ? `<b class="neg">الحماية بالعقود مفعّلة</b> (بيع <span class="num">${nf(h.qty, 2)}</span>، النتيجة ${usd(h.pnl)}${h.hunt_lots ? `، صيد: ${h.hunt_cycles} دورة` : ""})` : `الحماية بالعقود جاهزة${h.pnl ? ` (المجموع ${usd(h.pnl)})` : ""}`);
   if (g.trend_on) items.push(g.trend_bearish ? `<b class="neg">الاتجاه هابط</b> (تحت متوسط <span class="num">${nf(g.trend_ma)}</span>)` : `الاتجاه سليم${g.trend_ma ? ` (المتوسط <span class="num">${nf(g.trend_ma)}</span>)` : ""}`);
   if (g.crash_on) items.push(Date.now() / 1000 < g.crash_until ? `<b class="neg">قاطع الانهيار مفعّل</b> حتى <span class="num">${new Date(g.crash_until * 1000).toLocaleTimeString("ar-DZ", {hour: "2-digit", minute: "2-digit"})}</span>` : "قاطع الانهيار جاهز");
@@ -511,6 +512,11 @@ const FIELDS = [
     {k: "BOTTOM_STEP_PERCENT", t: "num", step: 0.1, min: 0.1, u: "%", label: "الفارق بين طبقات الاحتياط"},
     {k: "GRID_TIER_GROWTH", t: "num", step: 0.05, min: 1, max: 1.5, label: "تمدد طبقات الشبكة الأساسية", hint: "1 = متساوية، 1.25 = كل طبقة أبعد بـ25%"},
   ], reserveCalc: true},
+  {tab: "main", g: "تدوير العالق (البوت لا يتوقف)", icon: "cyc", toggle: "ROTATE_ENABLED",
+   note: "حين يتوقف الشراء لأن الشبكة والاحتياط عالقان، يبيع جزءاً من العملات عند كل ارتداد ويعيد شراءه أرخص، فيستمر الربح أثناء انتظار عودة السعر.", items: [
+    {k: "ROTATE_FRACTION", t: "int", step: 10, min: 10, max: 80, u: "%", label: "نسبة العملات المتداولة"},
+    {k: "ROTATE_STEP_PERCENT", t: "num", step: 0.1, min: 0.2, u: "%", label: "فارق البيع ثم الشراء"},
+  ]},
   {tab: "main", g: "جانب العملات (بيع ثم شراء)", icon: "cyc", toggle: "SELL_GRID_ENABLED",
    note: "عملات تملكها تُباع عند كل صعود وتُشترى أرخص عند النزول، فيزيد عددها مع كل دورة. يعمل مع شبكة الشراء صعوداً وهبوطاً.", items: [
     {k: "SELL_GRID_CAPITAL", t: "num", step: 100, min: 0, u: "$", label: "قيمة العملات لهذا الجانب", hint: "في الحقيقي: عملات موجودة في محفظتك خارج الشبكة"},
@@ -827,6 +833,7 @@ const Demo = {
       STUCK_EXIT_PROFIT_PERCENT: .2, OFFSET_MIN_APPLY: 1, COMPOUND_SIZE_MIN: 10, CANCEL_BUYS_ON_FEE_CHANGE: true, NOTIFY_EACH_CYCLE: false, CYCLE_SUMMARY_MINUTES: 60,
       HEDGE_ENABLED: true, HEDGE_MAX_LOSS_PERCENT: 1.5, HEDGE_RELEASE_PERCENT: 4, HEDGE_TRIGGER_PERCENT: 3, HEDGE_LEVERAGE: 5, HEDGE_MARGIN_USDT: 1300, HEDGE_EXTRA_PERCENT: 0,
       HUNT_ENABLED: false, HUNT_FRACTION: 30, HUNT_STEP_PERCENT: 0.7,
+      ROTATE_ENABLED: true, ROTATE_FRACTION: 50, ROTATE_STEP_PERCENT: 0.5,
       SELL_GRID_ENABLED: true, SELL_GRID_CAPITAL: 5000, SELL_GRID_LAYERS: 0, SELL_GRID_STEP_PERCENT: 0, REBALANCE_ENABLED: true, REBALANCE_DRIFT_PERCENT: 15,
       TREND_FILTER: true, TREND_MA_DAYS: 50, CRASH_GUARD: true, CRASH_DROP_PERCENT: 3, CRASH_WINDOW_MIN: 15, CRASH_PAUSE_MIN: 60, STUCK_STOP_LOSS_PERCENT: 0};
     this.st = {symbol: "SOLFDUSD", mode: "DRY", control: "RUNNING", base_asset: "SOL", quote_asset: "FDUSD", price, bid: price, ask: price + .01,

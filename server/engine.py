@@ -552,6 +552,7 @@ class Engine:
         self.recentering = st.get("recentering", False)
         self.recenters = st.get("recenters", 0)
         self.pending_respace = False
+        self.rotating = st.get("rotating", False)
         self.hunt_cycles = st.get("hunt_cycles", 0)
         self.hedge_extra_qty = D(st.get("hedge_extra_qty", "0"))
         self.dyn_step = D(st["dyn_step"]) if st.get("dyn_step") else None
@@ -583,7 +584,7 @@ class Engine:
             "stop_exits": self.stop_exits, "stop_loss_total": str(self.stop_loss_total),
             "hedge": self.hedge_state, "hedge_on": self.hedge_on,
             "hedge_opened_at": self.hedge_opened_at, "recentering": self.recentering, "recenters": self.recenters,
-            "hunt_cycles": self.hunt_cycles, "hedge_extra_qty": str(self.hedge_extra_qty),
+            "hunt_cycles": self.hunt_cycles, "rotating": self.rotating, "hedge_extra_qty": str(self.hedge_extra_qty),
             "dyn_step": None if self.dyn_step is None else str(self.dyn_step), "regime": self.regime,
             "hedge_trigger": None if self.hedge_trigger is None else str(self.hedge_trigger),
             "sell_grid": self.sg,
@@ -609,6 +610,8 @@ class Engine:
     # ---------------- مساعدات ----------------
     def step_pct(self, kind):
         if kind == "HUNT":
+            if self.rotating and not self.hedge_on:
+                return D(getattr(self.s, "ROTATE_STEP_PERCENT", 0.7) or 0.7) / HUNDRED
             return D(getattr(self.s, "HUNT_STEP_PERCENT", 0.7)) / HUNDRED
         if kind == "GRID" and getattr(self.s, "ADAPTIVE_STEP", False) and self.dyn_step is not None:
             return self.dyn_step
@@ -684,7 +687,7 @@ class Engine:
     def can_buy_trade(self, t):
         """صفقات صيد الهبوط تشتري أثناء الحماية (المخاطرة مغطاة بالعقد)، الباقي يخضع للحمايات."""
         if t.kind == "HUNT":
-            return self.control == RUNNING and not self.fee_frozen and self.hedge_on
+            return self.control == RUNNING and not self.fee_frozen and (self.hedge_on or self.rotating)
         return self.can_buy()
 
     def can_sell(self):
@@ -871,7 +874,7 @@ class Engine:
             sold_qty_total = sold_qty
             t.qty = t.cost = t.offset = ZERO
             t.stuck = False
-            if self.hedge_on:  # نعيد شراء نفس الكمية أرخص بفارق الصيد
+            if self.hedge_on or self.rotating:  # نعيد شراء نفس الكمية أرخص بفارق الصيد
                 t.buy_price = floor_step(sell_price * (ONE - self.step_pct("HUNT")), self.f.tick)
                 t.order_value = sold_qty_total * t.buy_price
                 t.sell_price = ZERO
@@ -1153,14 +1156,17 @@ class Engine:
             self.last_error = f"HEDGE adjust: {e}"
             log.error(self.last_error)
 
-    def start_hunt(self, mid):
-        """شبكة صيد الهبوط: جزء من العملات المحمية يُتداول أثناء الحماية (بيع في الارتداد، شراء في الهبوط)."""
-        if not getattr(self.s, "HUNT_ENABLED", False):
+    def start_hunt(self, mid, fraction=None):
+        """شبكة صيد الهبوط: جزء من العملات يُتداول (بيع في الارتداد، شراء أرخص) — أثناء الحماية أو في تدوير العالق."""
+        if fraction is None and not getattr(self.s, "HUNT_ENABLED", False):
+            return
+        if any(t.kind == "HUNT" for t in self.trades):
             return
         holdings = sorted([t for t in self.trades if t.qty > 0 and t.kind in ("GRID", "BOTTOM") and not t.stopping],
                           key=lambda x: x.buy_price)
         total = sum((t.qty for t in holdings), ZERO)
-        budget, used, n = total * D(self.s.HUNT_FRACTION) / HUNDRED, ZERO, 0
+        frac = D(fraction if fraction is not None else self.s.HUNT_FRACTION)
+        budget, used, n = total * frac / HUNDRED, ZERO, 0
         for t in holdings:
             if used + t.qty > budget:
                 continue
@@ -1175,6 +1181,30 @@ class Engine:
             n += 1
         if n:
             log.info("Hunt grid started: %d lots, %s coins (%.0f%% of holdings)", n, used, used / total * 100 if total else 0)
+
+    def manage_rotation(self, mid):
+        """تدوير العالق (Spot): حين يتوقف الشراء لأن الشبكة والاحتياط عالقان، يُتداول جزء من العملات العالقة
+        حول السعر الحالي (بيع عند الارتداد ثم شراء أرخص) حتى لا يتوقف البوت عن جني الأرباح."""
+        on = bool(getattr(self.s, "ROTATE_ENABLED", False))
+        if self.hedge_on:
+            return
+        if self.rotating and (not on or not self.any_stuck()):
+            self.stop_hunt()
+            self.rotating = False
+            self.notify("success", "انتهى تدوير العالق", "عادت الشبكة لوضعها العادي.", False)
+            return
+        if not on or self.rotating or self.control != RUNNING or not self.any_stuck():
+            return
+        open_buys = [t for t in self.trades if t.kind in ("GRID", "BOTTOM") and t.status == BUY_OPEN]
+        if open_buys:
+            return  # ما زالت هناك أوامر شراء تعمل
+        self.rotating = True
+        self.start_hunt(mid, fraction=D(getattr(self.s, "ROTATE_FRACTION", 30) or 30))
+        if not any(t.kind == "HUNT" for t in self.trades):
+            self.rotating = False
+            return
+        self.notify("info", "بدأ تدوير العالق",
+                    f"الشراء متوقف والصفقات عالقة: يُتداول {self.s.ROTATE_FRACTION}% من العملات حول {mid:.2f} بفارق {self.s.ROTATE_STEP_PERCENT}%.", True)
 
     def manual_recenter(self):
         """إعادة تمركز يدوية (من الهاتف): بيع كل العملات المحتجزة وإغلاق العقد بنفس الوتيرة، ثم شبكة جديدة حول السعر."""
@@ -1203,7 +1233,7 @@ class Engine:
 
     def hunt_trail(self):
         """أوامر بيع الصيد تلاحق السعر نزولاً: كل ارتداد بنسبة الفارق من المستوى الحالي يُصطاد."""
-        if not self.hedge_on or not self.can_sell():
+        if not (self.hedge_on or self.rotating) or not self.can_sell():
             return
         step = self.step_pct("HUNT")
         target = ceil_step(self.bid * (ONE + step), self.f.tick)
@@ -1498,6 +1528,7 @@ class Engine:
             if not self.initialized:
                 self.init_grid()
             self.manage_bottom()
+            self.manage_rotation(mid)
             if not self.buys_blocked:
                 self.trail("GRID")
                 self.compound()
@@ -1822,7 +1853,7 @@ class Engine:
                       "pnl": float(self.hedge_pnl(mid)) if self.hedge_state else 0.0,
                       "trigger": None if self.hedge_trigger is None else float(self.hedge_trigger),
                       "recentering": self.recentering, "recenters": self.recenters,
-                      "hunt_cycles": self.hunt_cycles,
+                      "hunt_cycles": self.hunt_cycles, "rotating": self.rotating,
                       "hunt_lots": sum(1 for t in self.trades if t.kind == "HUNT")},
             "guards": {"trend_on": bool(getattr(self.s, "TREND_FILTER", False)),
                        "trend_bearish": self.trend_bearish,

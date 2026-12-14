@@ -1299,5 +1299,50 @@
    "CRASH_GUARD": true,
    "STUCK_STOP_LOSS_PERCENT": 15
   }
+ },
+ "R0": {
+  "title": "20×300$ (0.6$ للدورة) تتمدد 12% + الاحتياط كاملاً، بلا تدوير",
+  "settings": {
+   "GRID_LAYERS": 20,
+   "GRID_STEP_PERCENT": 0.2,
+   "GRID_TIER_GROWTH": 1.12,
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 2000,
+   "BOTTOM_RESERVE_PERCENT": 100,
+   "BOTTOM_LAYERS": 10,
+   "BOTTOM_STEP_PERCENT": 1.0
+  }
+ },
+ "R30": {
+  "title": "R0 + تدوير العالق 30% بفارق 0.7%",
+  "settings": {
+   "GRID_LAYERS": 20,
+   "GRID_STEP_PERCENT": 0.2,
+   "GRID_TIER_GROWTH": 1.12,
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 2000,
+   "BOTTOM_RESERVE_PERCENT": 100,
+   "BOTTOM_LAYERS": 10,
+   "BOTTOM_STEP_PERCENT": 1.0,
+   "ROTATE_ENABLED": true,
+   "ROTATE_FRACTION": 30,
+   "ROTATE_STEP_PERCENT": 0.7
+  }
+ },
+ "R50": {
+  "title": "R0 + تدوير العالق 50% بفارق 0.5%",
+  "settings": {
+   "GRID_LAYERS": 20,
+   "GRID_STEP_PERCENT": 0.2,
+   "GRID_TIER_GROWTH": 1.12,
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 2000,
+   "BOTTOM_RESERVE_PERCENT": 100,
+   "BOTTOM_LAYERS": 10,
+   "BOTTOM_STEP_PERCENT": 1.0,
+   "ROTATE_ENABLED": true,
+   "ROTATE_FRACTION": 50,
+   "ROTATE_STEP_PERCENT": 0.5
+  }
  }
 }
