@@ -368,6 +368,8 @@ function renderDash() {
     <div class="kpi"><div class="k">${I.layers} الطبقات</div><div class="v num">${s.layers}${s.extra_layers ? ` <small class="pos">+${s.extra_layers}</small>` : ""}</div><div class="s">صفقة ${usd(s.order_value)}</div></div>
   </div>
 
+  ${coinSideHtml(s)}
+
   <div class="card"><h3>منحنى الأرباح <span class="num" style="color:var(--gold2)">${usd(total)}</span></h3>${profitChart(s.history)}</div>
 
   <div class="card"><h3>توازن المحفظة <span class="num">${usd(s.equity)}</span></h3>
@@ -403,6 +405,19 @@ function renderDash() {
       body: `سيبيع البوت كل العملات المحتجزة${s.hedge?.on ? " ويغلق عقد الحماية بنفس الوتيرة" : ""}، ثم يبني شبكة جديدة حول ${nf(s.price, pdec(s.price))} بكل رأس المال.<br><br>النتيجة الحالية التي ستصبح نهائية: <b class="num ${net >= 0 ? "pos" : "neg"}">${usd(net)}</b><br>استعمله حين تقتنع أن السعر استقر في مستوى جديد.`,
       onOk: () => sendCommand("recenter")});
   });
+}
+
+function coinSideHtml(s) {
+  const g = s.sell_grid;
+  if (!g || !g.enabled || !g.layers) return "";
+  const diff = g.coin_equiv - g.start_coins, a = esc(s.base_asset);
+  return `<div class="card"><h3>جانب العملات <span class="num" style="color:var(--violet)">${nf(g.coins, 3)} ${a}</span></h3>
+    <div class="grid2">
+      <div class="kpi"><div class="k">${I.cyc} دورات بيع ثم شراء</div><div class="v num">${g.cycles}</div><div class="s">ربح <b class="pos num">+${nf(g.coin_gain, 3)}</b> ${a}</div></div>
+      <div class="kpi"><div class="k">${I.coin} يعادل الآن</div><div class="v num">${nf(g.coin_equiv, 2)}</div><div class="s">البداية ${nf(g.start_coins, 2)} • <b class="num ${diff >= 0 ? "pos" : "neg"}">${diff >= 0 ? "+" : ""}${nf(diff, 2)}</b></div></div>
+    </div>
+    <div class="muted" style="margin-top:10px">نقد ينتظر إعادة الشراء: <b class="num">${usd(g.cash)}</b>${g.rebalance ? ` • موازنة: <b class="num">${g.rebal_count}</b> مرة (${usd(g.rebal_spent)} من الأرباح)` : ""}</div>
+  </div>`;
 }
 
 function guardsHtml(g, h) {
@@ -489,6 +504,18 @@ const FIELDS = [
     {k: "GRID_STEP_PERCENT", t: "num", step: 0.05, min: 0.05, u: "%", label: "الفارق بين الطبقات"},
     {k: "COMPOUND_MODE", t: "seg", opts: [["OFF", "إيقاف"], ["LAYERS", "طبقات"], ["SIZE", "حجم"]], label: "إعادة استثمار الأرباح"},
   ]},
+  {tab: "main", g: "جانب العملات (بيع ثم شراء)", icon: "cyc", toggle: "SELL_GRID_ENABLED",
+   note: "عملات تملكها تُباع عند كل صعود وتُشترى أرخص عند النزول، فيزيد عددها مع كل دورة. يعمل مع شبكة الشراء صعوداً وهبوطاً.", items: [
+    {k: "SELL_GRID_CAPITAL", t: "num", step: 100, min: 0, u: "$", label: "قيمة العملات لهذا الجانب", hint: "في الحقيقي: عملات موجودة في محفظتك خارج الشبكة"},
+    {k: "SELL_GRID_LAYERS", t: "int", step: 1, min: 0, label: "عدد الطبقات", hint: "0 = مثل الشبكة"},
+    {k: "SELL_GRID_STEP_PERCENT", t: "num", step: 0.05, min: 0, u: "%", label: "الفارق", hint: "0 = مثل الشبكة"},
+  ]},
+  {tab: "main", g: "موازنة العملات", icon: "wallet", toggle: "REBALANCE_ENABLED", needs: "SELL_GRID_ENABLED",
+   needsNote: "يتطلب تفعيل جانب العملات أولاً.",
+   note: "في الصعود فقط، ومن الأرباح المحققة فقط: يعيد شراء العملات التي باعها الجانب ولم يستطع إعادتها.", items: [
+    {k: "REBALANCE_DRIFT_PERCENT", t: "int", step: 5, min: 2, max: 80, u: "%", label: "تبدأ عند نقص العملات بـ"},
+    {k: "TREND_MA_DAYS", t: "int", step: 5, min: 5, max: 200, u: "يوم", label: "متوسط الاتجاه", hint: "فوقه = صعود"},
+  ]},
   {tab: "protect", g: "الحماية بالعقود", icon: "shield", toggle: "HEDGE_ENABLED",
    note: "يفتح بيعاً على المكشوف بحجم عملاتك عند الخسارة المحددة، ويغلقه عند الارتداد.", items: [
     {k: "HEDGE_MAX_LOSS_PERCENT", t: "num", step: 0.5, min: 0, u: "%", label: "التفعيل عند خسارة", hint: "من رأس المال — الموصى به 1.5"},
@@ -542,7 +569,7 @@ function renderSettings() {
     const blocked = g.needs && !d[g.needs];
     return `<div class="card scard ${g.toggle && !on ? "off" : ""}">
       <div class="shead"><span class="sic">${ICON_SM[g.icon]}</span><h4>${g.g}</h4>${g.toggle ? sw(g.toggle) : ""}</div>
-      ${g.note ? `<div class="snote">${blocked ? "يتطلب تفعيل الحماية بالعقود أولاً." : g.note}</div>` : ""}
+      ${g.note ? `<div class="snote">${blocked ? (g.needsNote || "يتطلب تفعيل الحماية بالعقود أولاً.") : g.note}</div>` : ""}
       ${on ? g.items.map(row).join("") : ""}
       ${g.calc ? `<div class="calc" id="calcBox"></div>` : ""}
       ${g.cover && on ? `<div class="calc" id="coverBox"></div>` : ""}
@@ -778,6 +805,7 @@ const Demo = {
       STUCK_EXIT_PROFIT_PERCENT: .2, OFFSET_MIN_APPLY: 1, COMPOUND_SIZE_MIN: 10, CANCEL_BUYS_ON_FEE_CHANGE: true, NOTIFY_EACH_CYCLE: false, CYCLE_SUMMARY_MINUTES: 60,
       HEDGE_ENABLED: true, HEDGE_MAX_LOSS_PERCENT: 1.5, HEDGE_RELEASE_PERCENT: 4, HEDGE_TRIGGER_PERCENT: 3, HEDGE_LEVERAGE: 5, HEDGE_MARGIN_USDT: 1300, HEDGE_EXTRA_PERCENT: 0,
       HUNT_ENABLED: false, HUNT_FRACTION: 30, HUNT_STEP_PERCENT: 0.7,
+      SELL_GRID_ENABLED: true, SELL_GRID_CAPITAL: 5000, SELL_GRID_LAYERS: 0, SELL_GRID_STEP_PERCENT: 0, REBALANCE_ENABLED: true, REBALANCE_DRIFT_PERCENT: 15,
       TREND_FILTER: true, TREND_MA_DAYS: 50, CRASH_GUARD: true, CRASH_DROP_PERCENT: 3, CRASH_WINDOW_MIN: 15, CRASH_PAUSE_MIN: 60, STUCK_STOP_LOSS_PERCENT: 0};
     this.st = {symbol: "SOLFDUSD", mode: "DRY", control: "RUNNING", base_asset: "SOL", quote_asset: "FDUSD", price, bid: price, ask: price + .01,
       realized: p, cycles: 412, grid_cycles: 371, bottom_cycles: 41, bottom_profit_total: 17.6, offset_pool: 2.84, offset_used: 14.8,
@@ -786,6 +814,7 @@ const Demo = {
       base_balance: 21.63, quote_balance: 4920, base_ratio: 38.5, fee: {maker: 0, frozen: false, checked_at: now / 1000},
       stuck: [{id: 4, buy: 158.92, sell: 159.24, qty: 1.18, offset: 6.1, dist: 11.85}, {id: 5, buy: 158.6, sell: 158.92, qty: 1.18, offset: 0, dist: 11.62}, {id: 6, buy: 158.28, sell: 158.6, qty: 1.18, offset: 0, dist: 11.4}],
       ladder: {}, history: hist, settings,
+      sell_grid: {enabled: true, layers: 30, coins: 31.4, cash: 640, start_coins: 35.1, coin_equiv: 35.9, cycles: 287, coin_gain: 0.82, rebalance: true, rebal_count: 2, rebal_spent: 18.4},
       hedge: {enabled: true, on: true, qty: 57.03, pnl: 888, hunt_cycles: 14, hunt_lots: 5},
       guards: {trend_on: true, trend_bearish: false, trend_ma: 138.4, crash_on: true, crash_until: 0, buys_blocked: false, stop_pct: 0, stop_exits: 0, stop_loss_total: 0}, settings_ack: {version: null, errors: {}}, allow_live_switch: false, last_error: "", server_time_ms: now};
     this.ladder();

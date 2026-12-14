@@ -1109,5 +1109,40 @@
    "BT_SELLGRID_CAPITAL": 5000,
    "GRID_TIER_GROWTH": 1.08
   }
+ },
+ "E2": {
+  "title": "البوت: اتجاهان 5000 نقد + 5000 عملات",
+  "settings": {
+   "ACTIVE_CAPITAL": 4000,
+   "RESERVE_CAPITAL": 1000,
+   "SELL_GRID_ENABLED": true,
+   "SELL_GRID_CAPITAL": 5000
+  }
+ },
+ "E2R": {
+  "title": "البوت: اتجاهان + موازنة من الأرباح (15%، متوسط 50)",
+  "settings": {
+   "ACTIVE_CAPITAL": 4000,
+   "RESERVE_CAPITAL": 1000,
+   "SELL_GRID_ENABLED": true,
+   "SELL_GRID_CAPITAL": 5000,
+   "REBALANCE_ENABLED": true,
+   "REBALANCE_DRIFT_PERCENT": 15,
+   "TREND_MA_DAYS": 50
+  }
+ },
+ "E2T": {
+  "title": "البوت: اتجاهان + موازنة + فلتر اتجاه لجانب الشراء",
+  "settings": {
+   "ACTIVE_CAPITAL": 4000,
+   "RESERVE_CAPITAL": 1000,
+   "SELL_GRID_ENABLED": true,
+   "SELL_GRID_CAPITAL": 5000,
+   "REBALANCE_ENABLED": true,
+   "REBALANCE_DRIFT_PERCENT": 15,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 50,
+   "TREND_BAND_PERCENT": 2
+  }
  }
 }

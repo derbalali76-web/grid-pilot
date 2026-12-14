@@ -175,9 +175,10 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
     feed.lot = cfg.get("lot", "0.00001" if cfg.get("symbol", "").startswith("BTC") else "0.001")
     for ts, o, h, l, c in warmup:  # بيانات ما قبل البداية لحساب المتوسطات
         feed.observe(ts, c, h, l)
-    start_cap = float(S.ACTIVE_CAPITAL) + float(S.RESERVE_CAPITAL)
-    grid_cap = start_cap
-    start_cap += float(getattr(S, "BT_CORE_CAPITAL", 0) or 0) + float(getattr(S, "BT_SELLGRID_CAPITAL", 0) or 0)
+    grid_cap = float(S.ACTIVE_CAPITAL) + float(S.RESERVE_CAPITAL)
+    external = float(getattr(S, "BT_CORE_CAPITAL", 0) or 0) + float(getattr(S, "BT_SELLGRID_CAPITAL", 0) or 0)
+    engine_sg = float(getattr(S, "SELL_GRID_CAPITAL", 0) or 0) if getattr(S, "SELL_GRID_ENABLED", False) else 0.0
+    start_cap = grid_cap + external + engine_sg
     paper = {"quote": str(grid_cap), "base": "0"}
     tmp = tempfile.mkdtemp()
     ex = E.PaperExchange(S.SYMBOL, paper, feed, None, None)
@@ -216,7 +217,7 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
         if ts - last_sample >= 3600:
             last_sample = ts
             base, quote = ex.balances(eng.f)
-            eq = float(quote) + float(base) * c + float(eng.hedge_pnl(E.D(c))) + (start_cap - grid_cap)
+            eq = float(quote) + float(base) * c + float(eng.hedge_pnl(E.D(c))) + external
             peak = max(peak, eq)
             max_dd = max(max_dd, (peak - eq) / peak * 100 if peak else 0)
             series.append([int(ts), round(eq, 2), round(float(eng.realized + eng.offset_pool), 2),
@@ -228,7 +229,7 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
     base, quote = ex.balances(eng.f)
     last_price = c
     hedge_pnl = float(eng.hedge_pnl(E.D(last_price)))
-    eq = float(quote) + float(base) * last_price + hedge_pnl + (start_cap - grid_cap)
+    eq = float(quote) + float(base) * last_price + hedge_pnl + external
     days = minutes / 1440
     bh = start_cap * last_price / first_price
     return {
@@ -254,6 +255,10 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
             "sell_end_coins": round(float(eng._sellg.coins()), 3), "sell_end_cash": round(float(eng._sellg.cash()), 2),
             "sell_coin_equiv": round(float(eng._sellg.coins() + eng._sellg.cash() / E.D(last_price)), 3),
             "sell_pnl": round(float(eng._sellg.value(E.D(last_price)) - eng._sellg.start), 2)} if "_sellg" in eng.__dict__ else {}),
+        **({"sg_cycles": eng.sg.get("cycles", 0), "sg_start_coins": round(float(eng.sg.get("start_coins", 0)), 3),
+            "sg_coin_equiv": round(eng.sg_snapshot(E.D(last_price))["coin_equiv"], 3),
+            "sg_coin_gain": round(float(E.D(eng.sg.get("coin_gain", "0"))), 3), "sg_rebal": eng.sg.get("rebal_count", 0),
+            "sg_rebal_spent": round(float(E.D(eng.sg.get("rebal_spent", "0"))), 2)} if eng.sg.get("slots") else {}),
         "tp_closes": eng.__dict__.get("_tp", {}).get("closes", 0), "tp_reopens": eng.__dict__.get("_tp", {}).get("reopens", 0), "hunt_cycles": eng.hunt_cycles,
         "stop_exits": eng.stop_exits, "stop_loss_total": round(float(eng.stop_loss_total), 2),
         "final_coin_pct": round(float(base) * last_price / eq * 100, 1) if eq else 0,

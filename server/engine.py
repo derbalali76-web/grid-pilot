@@ -559,6 +559,7 @@ class Engine:
         self.regime_checked_at = 0.0
         self.trend_checked_at = 0.0
         self.price_window = deque()
+        self.sg = st.get("sell_grid", {})  # جانب العملات (بيع ثم شراء)
 
     def save_state(self):
         st = {
@@ -585,6 +586,7 @@ class Engine:
             "hunt_cycles": self.hunt_cycles, "hedge_extra_qty": str(self.hedge_extra_qty),
             "dyn_step": None if self.dyn_step is None else str(self.dyn_step), "regime": self.regime,
             "hedge_trigger": None if self.hedge_trigger is None else str(self.hedge_trigger),
+            "sell_grid": self.sg,
             "saved_at": time.time(),
         }
         tmp = self.state_file + ".tmp"
@@ -1452,6 +1454,7 @@ class Engine:
             if t.order_id is not None and t in self.trades:
                 self._cancel(t)
                 n += 1
+        self.sg_cancel_all()
         log.info("Cancelled %d bot orders", n)
         return n
 
@@ -1500,7 +1503,265 @@ class Engine:
                 self.compound()
         self.apply_offset()
         self.place_pending()
+        self.manage_sell_grid(mid)
         self._record_history(mid)
+
+    # ======================================================================
+    # جانب العملات: «بيع ثم شراء» بعملات مملوكة (Spot فقط) + موازنة من الأرباح
+    # ======================================================================
+    def sg_on(self):
+        return bool(getattr(self.s, "SELL_GRID_ENABLED", False))
+
+    def sg_step(self):
+        v = D(getattr(self.s, "SELL_GRID_STEP_PERCENT", 0) or 0)
+        return (v if v > 0 else D(self.s.GRID_STEP_PERCENT)) / HUNDRED
+
+    def _sg_slots(self):
+        return self.sg.setdefault("slots", [])
+
+    def sg_init(self, mid):
+        f, s = self.f, self.s
+        cap = D(getattr(s, "SELL_GRID_CAPITAL", 0) or 0)
+        if cap <= 0 or mid <= 0:
+            return
+        want = cap / mid
+        if self.ex.paper:
+            # المحاكاة: إيداع افتراضي لعملات بقيمة رأس مال هذا الجانب
+            self.ex._s("base", self.ex._g("base") + want)
+            if self.start_equity is not None:
+                self.start_equity += cap
+            coins = want
+        else:
+            base, _ = self._balances()
+            held = sum((t.qty for t in self.trades if t.qty > 0), ZERO)
+            free = max(ZERO, base - held)
+            coins = min(want, free)
+            if coins * mid < cap * D("0.98"):
+                self.notify("warning", "عملات جانب البيع غير كافية",
+                            f"المطلوب {want:.3f} {f.base} والمتاح خارج الشبكة {free:.3f}. سيعمل الجانب بما هو متاح.", True)
+        n = int(getattr(s, "SELL_GRID_LAYERS", 0) or 0) or int(s.GRID_LAYERS)
+        n = max(1, min(n, int(coins * mid / (f.min_notional * D("1.2"))) if f.min_notional > 0 else n))
+        q = floor_step(coins / D(n), f.step)
+        if q <= 0 or q < f.min_qty:
+            self.notify("danger", "تعذّر بدء جانب العملات", "الكمية أصغر من الحد الأدنى للمنصة.", True)
+            return
+        step = self.sg_step()
+        slots = self._sg_slots()
+        for k in range(n):
+            slots.append({"id": k + 1, "coin": str(q), "cash": "0", "sq": "0", "rb": False,
+                          "px": str(ceil_step(mid * (ONE + step * D(k + 1)), f.tick)), "oid": None, "st": "S"})
+        self.sg.update({"start_coins": str(q * n), "cycles": 0, "coin_gain": "0", "rebal_count": 0,
+                        "rebal_spent": "0", "started_at": time.time()})
+        self.notify("success", "بدأ جانب العملات",
+                    f"{n} طبقة × {q} {f.base} (بيع ثم شراء بفارق {step * 100:.2f}%).", True)
+
+    def _sg_apply(self, sl, side, price, qty):
+        """تطبيق تنفيذ (كامل أو جزئي) على طبقة من جانب العملات."""
+        fee = self.maker_fee or ZERO
+        if side == "SELL":
+            sl["coin"] = str(max(ZERO, D(sl["coin"]) - qty))
+            sl["cash"] = str(D(sl["cash"]) + qty * price * (ONE - fee))
+            sl["sq"] = str(D(sl["sq"]) + qty)
+        else:
+            got = qty * (ONE - fee)
+            sl["coin"] = str(D(sl["coin"]) + got)
+            sl["cash"] = str(max(ZERO, D(sl["cash"]) - qty * price))
+
+    def _sg_done(self, sl, side, price):
+        f, step = self.f, self.sg_step()
+        sl["oid"] = None
+        if side == "SELL":
+            sl["st"], sl["px"] = "B", str(floor_step(price * (ONE - step), f.tick))
+        else:
+            gain = D(sl["coin"]) - D(sl["sq"]) if not sl.get("rb") else ZERO
+            if sl.get("rb"):
+                self.sg["rebal_count"] = self.sg.get("rebal_count", 0) + 1
+            else:
+                self.sg["cycles"] = self.sg.get("cycles", 0) + 1
+                self.sg["coin_gain"] = str(D(self.sg.get("coin_gain", "0")) + gain)
+            sl["coin"] = str(D(sl["coin"]) + ZERO)
+            sl["sq"], sl["rb"] = "0", False
+            sl["st"], sl["px"] = "S", str(ceil_step(price * (ONE + step), f.tick))
+
+    def _sg_cancel(self, sl):
+        oid = sl.get("oid")
+        if oid is None:
+            return "NONE"
+        side = "SELL" if sl["st"] == "SO" else "BUY"
+        status, exec_qty = self.ex.cancel(oid)
+        o = self.ex.get_order(oid) if status == "FILLED" or exec_qty > 0 else None
+        self.ex.forget(oid)
+        sl["oid"] = None
+        if status == "FILLED":
+            self._sg_apply(sl, side, D(o["price"]), D(o["executedQty"]))
+            self._sg_done(sl, side, D(o["price"]))
+            return "FILLED"
+        if exec_qty > 0:
+            self._sg_apply(sl, side, D(o["price"]), exec_qty)
+        sl["st"] = "S" if side == "SELL" else "B"
+        return "CANCELED"
+
+    def sg_sync(self):
+        live = [sl for sl in self._sg_slots() if sl.get("oid") is not None]
+        if not live:
+            return
+        open_ids = self.ex.open_order_ids()
+        for sl in live:
+            if sl["oid"] in open_ids:
+                continue
+            o = self.ex.get_order(sl["oid"])
+            side = "SELL" if sl["st"] == "SO" else "BUY"
+            self.ex.forget(sl["oid"])
+            sl["oid"] = None
+            if o["status"] == "FILLED":
+                self._sg_apply(sl, side, D(o["price"]), D(o["executedQty"]))
+                self._sg_done(sl, side, D(o["price"]))
+            else:
+                if D(o["executedQty"]) > 0:
+                    self._sg_apply(sl, side, D(o["price"]), D(o["executedQty"]))
+                sl["st"] = "S" if side == "SELL" else "B"
+
+    def sg_place(self):
+        f = self.f
+        for sl in self._sg_slots():
+            if sl.get("oid") is not None:
+                continue
+            if sl["st"] == "S" and self.control in (RUNNING, PAUSED):
+                qty, price, side = floor_step(D(sl["coin"]), f.step), ceil_step(D(sl["px"]), f.tick), "SELL"
+                if qty < f.min_qty or qty * price < f.min_notional:
+                    continue
+            elif sl["st"] == "B" and self.control == RUNNING:
+                price = floor_step(D(sl["px"]), f.tick)
+                qty, side = floor_step(D(sl["cash"]) / price, f.step) if price > 0 else ZERO, "BUY"
+                if qty < f.min_qty or qty * price < f.min_notional:
+                    continue
+            else:
+                continue
+            for _ in range(int(self.s.MAX_REPRICE_ATTEMPTS)):
+                self.order_seq += 1
+                cid = f"{self.s.ORDER_TAG}X{side[0]}{sl['id']}x{self.order_seq}"[:36]
+                try:
+                    r = self.ex.place(side, fmt(price, f.tick), fmt(qty, f.step), cid)
+                except OrderRejected as e:
+                    if e.would_take:
+                        self.bid, self.ask = self.ex.book()
+                        if side == "SELL":
+                            price = max(price + f.tick, ceil_step(self.ask, f.tick))
+                        else:
+                            price = min(price - f.tick, floor_step(self.bid, f.tick))
+                            qty = floor_step(D(sl["cash"]) / price, f.step)
+                        continue
+                    self.last_error = f"COIN-SIDE {side} #{sl['id']}: {e}"
+                    log.warning(self.last_error)
+                    break
+                sl["oid"], sl["px"], sl["st"] = r["orderId"], str(price), "SO" if side == "SELL" else "BO"
+                break
+
+    def sg_trail(self, mid):
+        """أوامر البيع تلاحق السعر نزولاً: كل دورة بيع ثم شراء أرخص تزيد العملات مهما كان المستوى."""
+        step = self.sg_step()
+        holders = [sl for sl in self._sg_slots() if sl["st"] in ("S", "SO")]
+        if not holders:
+            return
+        lowest = min(D(sl["px"]) for sl in holders)
+        if self.ask > lowest * (ONE - step) ** 2:
+            return
+        for sl in holders:
+            if sl["st"] == "SO" and self._sg_cancel(sl) == "FILLED":
+                continue
+        holders = [sl for sl in self._sg_slots() if sl["st"] == "S"]
+        busy = [D(sl["px"]) for sl in self._sg_slots() if sl["st"] in ("B", "BO")]
+        k, targets = 1, []
+        while len(targets) < len(holders) and k < 1000:
+            t = ceil_step(mid * (ONE + step * D(k)), self.f.tick)
+            if all(abs(t - b) / b > step / 2 for b in busy):
+                targets.append(t)
+            k += 1
+        for sl, t in zip(sorted(holders, key=lambda x: D(x["px"])), targets):
+            sl["px"] = str(t)
+
+    def sg_rebalance(self, mid):
+        """موازنة: في الاتجاه الصاعد فقط، ومن الأرباح المحققة فقط، تُعاد طبقة باعت ولم تُعد الشراء إلى عملات."""
+        s = self.s
+        if not getattr(s, "REBALANCE_ENABLED", False) or self.control != RUNNING:
+            return
+        now = time.time()
+        if now - self.sg.get("rebal_checked", 0) < 600:
+            return
+        self.sg["rebal_checked"] = now
+        n = int(getattr(s, "TREND_MA_DAYS", 50) or 50)
+        if now - self.sg.get("ma_at", 0) >= 3600:
+            try:
+                c = self.ex.daily_closes(n)
+                self.sg["ma"] = str(sum(c[-n:], ZERO) / D(n)) if len(c) >= n else None
+                self.sg["ma_at"] = now
+            except Exception as e:
+                log.warning("Rebalance MA error: %s", e)
+        ma = D(self.sg["ma"]) if self.sg.get("ma") else None
+        if ma is None or mid <= ma:
+            return  # الهبوط: لا موازنة (لا نبيع ولا نشتري خارج الشبكة)
+        start = D(self.sg.get("start_coins", "0"))
+        if start <= 0:
+            return
+        slots = self._sg_slots()
+        equiv = sum((D(sl["coin"]) + D(sl["cash"]) / mid for sl in slots), ZERO)
+        drift = D(getattr(s, "REBALANCE_DRIFT_PERCENT", 15) or 15)
+        if (start - equiv) / start * HUNDRED < drift:
+            return
+        step = self.sg_step()
+        stuck = [sl for sl in slots if sl["st"] in ("B", "BO") and D(sl["px"]) < mid * (ONE - step * 3)]
+        if not stuck:
+            return
+        sl = max(stuck, key=lambda x: D(x["px"]))  # الأقرب للسعر = أقل تكلفة تعويض
+        if sl["st"] == "BO" and self._sg_cancel(sl) == "FILLED":
+            return
+        price = floor_step(self.bid, self.f.tick)
+        need = D(sl["sq"]) * price - D(sl["cash"])
+        budget = self.realized - D(self.sg.get("rebal_spent", "0"))
+        if need > 0:
+            if need > budget:
+                return
+            sl["cash"] = str(D(sl["cash"]) + need)
+            self.sg["rebal_spent"] = str(D(self.sg.get("rebal_spent", "0")) + need)
+        sl["px"], sl["rb"], sl["st"] = str(price), True, "B"
+        self.notify("info", "موازنة العملات",
+                    f"إعادة {sl['sq']} {self.f.base} عند {price} (تعويض {max(need, ZERO):.2f}$ من الأرباح).", False)
+
+    def sg_cancel_all(self):
+        for sl in self._sg_slots():
+            if sl.get("oid") is not None:
+                self._sg_cancel(sl)
+
+    def manage_sell_grid(self, mid):
+        slots = self._sg_slots()
+        if not self.sg_on():
+            if slots:
+                self.sg_cancel_all()
+                self.sg["slots"] = []
+                self.notify("info", "أُوقف جانب العملات", "أُلغيت أوامره، وبقيت العملات والنقد في محفظتك.", True)
+            return
+        if self.control == STOPPED:
+            return
+        self.sg_sync()
+        if not slots and self.control == RUNNING:
+            self.sg_init(mid)
+        self.sg_trail(mid)
+        self.sg_rebalance(mid)
+        self.sg_place()
+
+    def sg_snapshot(self, mid):
+        slots = self._sg_slots()
+        coins = sum((D(sl["coin"]) for sl in slots), ZERO)
+        cash = sum((D(sl["cash"]) for sl in slots), ZERO)
+        start = D(self.sg.get("start_coins", "0"))
+        return {"enabled": self.sg_on(), "layers": len(slots), "coins": float(coins), "cash": float(cash),
+                "start_coins": float(start),
+                "coin_equiv": float(coins + cash / mid) if mid else 0.0,
+                "cycles": self.sg.get("cycles", 0), "coin_gain": float(D(self.sg.get("coin_gain", "0"))),
+                "rebalance": bool(getattr(self.s, "REBALANCE_ENABLED", False)),
+                "rebal_count": self.sg.get("rebal_count", 0), "rebal_spent": float(D(self.sg.get("rebal_spent", "0"))),
+                "sells": sorted(float(sl["px"]) for sl in slots if sl["st"] in ("S", "SO"))[:40],
+                "buys": sorted((float(sl["px"]) for sl in slots if sl["st"] in ("B", "BO")), reverse=True)[:40]}
 
     # ---------------- لوحة المتابعة ----------------
     def _balances(self):
@@ -1583,6 +1844,7 @@ class Engine:
                 "bottom_buys": ladder(lambda t: t.kind == "BOTTOM" and t.status in (BUY_OPEN, BUY_PENDING), "buy_price"),
                 "bottom_sells": ladder(lambda t: t.kind == "BOTTOM" and t.qty > 0, "sell_price"),
             },
+            "sell_grid": self.sg_snapshot(mid) if (self.sg_on() or self._sg_slots()) else {"enabled": False},
             "history": self.history[-200:],
             "started_at": int(self.started_at), "last_error": self.last_error,
         }
