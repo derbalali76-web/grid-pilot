@@ -12,4 +12,4 @@ jobs:
         run: |
           sudo apt-get install -y -qq sshpass >/dev/null
           O="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20"
-          sshpass -e ssh $O root@$HOST "systemctl status gridbot --no-pager | head -12; echo ----FILES; ls -la /opt/gridbot/server/*.json 2>/dev/null | grep -v firebase; echo ----LOG; journalctl -u gridbot --since '-90 min' --no-pager | grep -v -i 'api_key\|secret' | tail -200"
+          sshpass -e ssh $O root@$HOST "systemctl status gridbot --no-pager | head -12; echo ----FILES; ls -la /opt/gridbot/server/*.json 2>/dev/null | grep -v firebase; echo ----LOG; journalctl -u gridbot --since '-180 min' --no-pager | grep -v -i 'api_key\|secret' | grep -v -E 'python\[[0-9]+\]:  |=====' | tail -250"
