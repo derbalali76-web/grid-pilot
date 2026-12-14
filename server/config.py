@@ -26,7 +26,13 @@ GRID_LAYERS = 32
 GRID_STEP_PERCENT = 0.20
 
 # فارق شبكة القاع الفرعية (أصغر لالتقاط الارتدادات الخاطفة)
-BOTTOM_STEP_PERCENT = 1.0 
+BOTTOM_STEP_PERCENT = 1.0
+BOTTOM_ADAPTIVE = True       # فارق شراء الاحتياط يتسع مع قوة الاتجاه (1%→3%)
+BOTTOM_STEP_MAX = 3.0
+BOTTOM_TREND_K = 2
+BOTTOM_SELL_UPTREND = True   # بيع الاحتياط: 0.12% في العرضي/الهبوط ويتسع مع قوة الصعود
+BOTTOM_SELL_MIN = 0.12
+BOTTOM_SELL_MAX = 2.0
 
 # إذا ابتعد هدف بيع صفقة عن السعر الحالي بأكثر من هذه النسبة تُصنَّف "عالقة" (STUCK)
 STUCK_DISTANCE_PERCENT = 10.0
