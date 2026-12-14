@@ -91,3 +91,30 @@ def update_guards(self, mid):
 
 
 E.Engine.update_guards = update_guards
+
+
+# ----------------------------------------------------------------------
+# بوابة الاتجاه (اختبار فقط): لا تُفتح الحماية إلا إذا كان السعر تحت متوسط N يوماً
+# BT_HEDGE_MA_DAYS = 0 → معطّلة
+# ----------------------------------------------------------------------
+_inner = E.Engine.manage_hedge
+
+
+def gated_manage_hedge(self, mid):
+    n = int(getattr(self.s, "BT_HEDGE_MA_DAYS", 0) or 0)
+    if n > 0 and not self.hedge_on and not (self.__dict__.get("_tp") or {}).get("armed"):
+        g = self.__dict__.setdefault("_gate", {"ma": None, "at": -1e18})
+        now = E.time.time()
+        if now - g["at"] >= 3600:
+            g["at"] = now
+            try:
+                closes = self.ex.daily_closes(n)
+                g["ma"] = sum(closes[-n:], ZERO) / D(n) if len(closes) >= n else None
+            except Exception:
+                g["ma"] = None
+        if g["ma"] is None or mid >= g["ma"]:
+            return  # الاتجاه ليس هابطاً: هبوط مؤقت، لا عقد
+    return _inner(self, mid)
+
+
+E.Engine.manage_hedge = gated_manage_hedge
