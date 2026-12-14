@@ -378,7 +378,6 @@ class Supervisor:
         try:
             acc = cl.get_account()
             ok(True, "المفتاح صالح")
-            ok(bool(acc.get("canTrade")) and "SPOT" in (acc.get("permissions") or ["SPOT"]), "صلاحية التداول Spot")
             sym = self.settings.SYMBOL
             info = pub.get_symbol_info(sym) or {}
             quote = info.get("quoteAsset", "FDUSD")
@@ -390,6 +389,9 @@ class Supervisor:
             return "\n".join(out)
         try:
             perm = cl.get_account_api_permissions()
+            spot = bool(perm.get("enableSpotAndMarginTrading"))
+            ok(spot and bool(acc.get("canTrade")), "صلاحية التداول Spot" if spot and acc.get("canTrade")
+               else ("صلاحية Spot غير مفعّلة في المفتاح" if not spot else "الحساب لا يسمح بالتداول حالياً (canTrade)"))
             ok(not perm.get("enableWithdrawals"), "السحب معطّل" if not perm.get("enableWithdrawals") else "السحب مفعّل — عطّله فوراً")
             ok(bool(perm.get("ipRestrict")), "المفتاح مقيّد بعنوان IP" if perm.get("ipRestrict") else "المفتاح غير مقيّد بعنوان IP")
             ok(not perm.get("enableFutures"), "Futures معطّل" if not perm.get("enableFutures") else "Futures مفعّل — عطّله (البوت Spot فقط)")
