@@ -140,6 +140,16 @@ main{padding:4px 16px calc(96px + var(--safe-b));max-width:640px;margin:0 auto}
 .stylebtn b{display:block;font-size:16px;margin-bottom:2px}.stylebtn small{color:var(--mute);font-size:12.5px;line-height:1.5}
 .stylebtn.on{border-color:var(--gold);background:linear-gradient(160deg,rgba(240,185,11,.12),var(--bg2))}.stylebtn.on b{color:var(--gold2)}
 .plan ul{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:10px}.plan li{font-size:14px;line-height:1.7}
+.mpill{font-size:12.5px;font-weight:800;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);padding:4px 10px;border-radius:999px}
+.erbar{position:relative;height:8px;border-radius:99px;background:linear-gradient(to left,var(--green),var(--gold),var(--red))}
+.erbar i{position:absolute;top:-4px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(0,0,0,.4);margin-right:-8px}
+.erlbl{display:flex;justify-content:space-between;color:var(--mute);font-size:11.5px;margin:6px 0 12px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.grid3 div{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.grid3 span{display:block;color:var(--mute);font-size:11.5px}.grid3 b{font-size:16px}
+.split{display:flex;height:10px;border-radius:99px;overflow:hidden;background:var(--bg2)}.split i{display:block;height:100%}
+.poolbtns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.poolbtns button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;border-radius:14px;border:1px solid var(--line);background:var(--bg2);font-weight:700;font-size:12.5px}
+.poolbtns button:disabled{opacity:.4}.poolbtns .ico{width:20px;height:20px;color:var(--gold2)}
 .presets{display:flex;align-items:center;gap:6px;margin:-2px 0 12px;flex-wrap:wrap}.presets span{color:var(--mute);font-size:12.5px}
 .presets button{padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--bg2);font-weight:700;font-size:13px}
 .sumgrid b small{font-size:11px;color:var(--mute)}
@@ -384,13 +394,16 @@ function renderDash() {
     <div class="ba num" style="text-align:left">Bid ${nf(s.bid, pdec(s.bid))}<br>Ask ${nf(s.ask, pdec(s.ask))}</div></div>
   </div>
 
+  ${marketHtml(s)}
+
   <div class="grid2" style="margin-bottom:12px">
     <div class="kpi"><div class="k">${I.cyc} الدورات</div><div class="v num">${s.cycles}</div><div class="s">شبكة ${s.grid_cycles} • قاع ${s.bottom_cycles}</div></div>
     <div class="kpi ${s.stuck_count ? "alert" : ""}"><div class="k">${I.lock} صفقات عالقة</div><div class="v num ${s.stuck_count ? "neg" : ""}">${s.stuck_count}</div><div class="s">${s.stuck_count ? "شبكة القاع نشطة" : "لا توجد"}</div></div>
-    <div class="kpi"><div class="k">${I.pool} صندوق التخفيض</div><div class="v">${usd(s.offset_pool)}</div><div class="s">مُستخدم ${usd(s.offset_used)}</div></div>
+    <div class="kpi"><div class="k">${I.pool} ربح اليوم</div><div class="v pos">${usd(s.today_profit || 0)}</div><div class="s">${s.today_cycles || 0} دورة اليوم</div></div>
     <div class="kpi"><div class="k">${I.layers} الطبقات</div><div class="v num">${s.layers}${s.extra_layers ? ` <small class="pos">+${s.extra_layers}</small>` : ""}</div><div class="s">صفقة ${usd(s.order_value)}</div></div>
   </div>
 
+  ${poolHtml(s)}
   ${coinSideHtml(s)}
 
   <div class="card"><h3>منحنى الأرباح <span class="num" style="color:var(--gold2)">${usd(total)}</span></h3>${profitChart(s.history)}</div>
@@ -422,12 +435,55 @@ function renderDash() {
     ${s.last_error ? `<div class="muted" style="margin-top:10px;color:var(--red)">آخر خطأ: <span class="num">${esc(s.last_error)}</span></div>` : ""}
   </div>`;
   el.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => onControl(b.dataset.cmd));
+  el.querySelectorAll("[data-pool]").forEach(b => b.onclick = () => {
+    const k = b.dataset.pool, txt = {STUCK: "يُخصم المبلغ من تكلفة أغلى صفقة عالقة فينخفض سعر بيعها.", PROFIT: "يُضاف المبلغ إلى الأرباح المحققة.", LAYERS: "تُفتح صفقات شراء جديدة تحت الاحتياط بهذا المبلغ."}[k];
+    modal({title: POOL_POLICY[k], body: `${txt}<br><br>المبلغ: <b class="num">${usd(s.offset_pool)}</b>`, confirm: "تنفيذ", onOk: () => sendCommand("pool", {action: k})});
+  });
   $("#recenterBtn") && ($("#recenterBtn").onclick = () => {
     const net = (s.unrealized || 0);
     modal({title: "إعادة التمركز", danger: true, confirm: "بيع وإعادة التمركز",
       body: `سيبيع البوت كل العملات المحتجزة، ثم يبني شبكة جديدة حول ${nf(s.price, pdec(s.price))} بكل رأس المال.<br><br>النتيجة الحالية التي ستصبح نهائية: <b class="num ${net >= 0 ? "pos" : "neg"}">${usd(net)}</b><br>استعمله حين تقتنع أن السعر استقر في مستوى جديد.`,
       onOk: () => sendCommand("recenter")});
   });
+}
+
+const MSTATE = {
+  range: ["عرضي", "var(--green)", "السعر يتذبذب في مكانه: صفقات أقرب وأكبر لأقصى ربح."],
+  up: ["بداية صعود", "var(--gold2)", "المسافة تتسع والشبكة تلحق السعر للأعلى، والاحتياط استعاد ماله."],
+  down: ["بداية هبوط", "var(--red)", "المسافة تتسع والصفقات صغُرت قبل تنفيذها، والاحتياط استعاد ماله."],
+  deep: ["هبوط عميق", "var(--red)", "امتلأت الشبكة: شبكة الاحتياط تعمل تحتها وأرباحها تذهب للصندوق."],
+  rotate: ["تدوير", "var(--violet)", "تحت كل الصفقات: يبيع جزءاً من العملات عند كل ارتداد ويشتريه أرخص."],
+  recover: ["تعافٍ", "var(--blue)", "السعر يرتد: العالق يُباع تدريجياً والشبكة تعود لوضعها."],
+};
+function marketHtml(s) {
+  const m = s.market; if (!m) return "";
+  const [name, color, desc] = MSTATE[m.state] || MSTATE.range;
+  const er = Math.max(0, Math.min(1, m.er || 0)) * 100;
+  const tot = Math.max(1, m.lent + m.own + m.free);
+  return `<div class="card"><h3>حالة السوق <span class="mpill" style="--c:${color}">● ${name}</span></h3>
+    <div class="muted" style="line-height:1.7;margin-bottom:12px">${desc}</div>
+    <div class="erbar"><i style="right:${er.toFixed(0)}%"></i></div>
+    <div class="erlbl"><span>عرضي</span><span>اتجاه</span></div>
+    <div class="grid3">
+      <div><span>التذبذب/ساعة</span><b class="num">${nf(m.sigma, 2)}%</b></div>
+      <div><span>المسافة الآن</span><b class="num">${nf(m.step, 2)}%</b></div>
+      <div><span>الصفقة القريبة</span><b class="num">×${nf(m.mult, 2)}</b></div>
+    </div>
+    <div class="k" style="margin:14px 0 6px;color:var(--mute);font-size:12.5px">الاحتياط ${usd(tot, 0)}</div>
+    <div class="split"><i style="width:${m.lent / tot * 100}%;background:var(--gold)"></i><i style="width:${m.own / tot * 100}%;background:var(--blue)"></i><i style="width:${m.free / tot * 100}%;background:var(--line)"></i></div>
+    <div class="legend" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:12px">
+      <div><i style="background:var(--gold)"></i>مُقرض للشبكة ${usd(m.lent, 0)}</div><div><i style="background:var(--blue)"></i>شبكته ${usd(m.own, 0)}</div><div><i style="background:var(--line)"></i>جاهز ${usd(m.free, 0)}</div></div>
+  </div>`;
+}
+const POOL_POLICY = {MANUAL: "يدوي", STUCK: "تخفيض العالق", PROFIT: "ربح", LAYERS: "طبقات"};
+function poolHtml(s) {
+  return `<div class="card"><h3>صندوق التخفيض <span class="num" style="color:var(--gold2)">${usd(s.offset_pool)}</span></h3>
+    <div class="muted" style="line-height:1.7">أرباح شبكة الاحتياط والتدوير تتجمع هنا. القاعدة التلقائية: <b>${POOL_POLICY[s.settings?.POOL_POLICY || "STUCK"]}</b></div>
+    <div class="poolbtns">
+      <button data-pool="STUCK" ${s.stuck_count ? "" : "disabled"}>${I.lock}<span>تخفيض العالق</span></button>
+      <button data-pool="PROFIT">${I.coin}<span>تحويل لربح</span></button>
+      <button data-pool="LAYERS">${I.layers}<span>طبقات جديدة</span></button>
+    </div></div>`;
 }
 
 function coinSideHtml(s) {
@@ -505,10 +561,10 @@ function renderGrid() {
   <div class="card"><h3>خريطة الشبكة <span class="muted">${s.open_buys} شراء • ${s.open_sells} بيع</span></h3>${svg}
     <div class="legend" style="display:grid;grid-template-columns:1fr 1fr;margin-top:10px">
       <div><i style="background:var(--green)"></i>أوامر شراء</div><div><i style="background:var(--gold)"></i>أوامر بيع</div>
-      <div><i style="background:var(--blue)"></i>شراء القاع</div><div><i style="background:var(--violet)"></i>بيع القاع</div></div></div>
+      <div><i style="background:var(--blue)"></i>شراء الاحتياط</div><div><i style="background:var(--violet)"></i>بيع الاحتياط</div></div></div>
   <div class="card"><h3>الصفقات العالقة <span class="num">${s.stuck_count}</span></h3>
     ${stuck || `<div class="muted">لا توجد صفقات عالقة. ✓</div>`}
-    ${s.stuck_count ? `<div class="muted" style="margin-top:10px;line-height:1.7">أرباح شبكة القاع (${usd(s.bottom_profit_total)}) تُخصم تلقائياً من تكلفة أغلى صفقة عالقة، فينخفض سعر بيعها تدريجياً.</div>` : ""}
+    ${s.stuck_count ? `<div class="muted" style="margin-top:10px;line-height:1.7">أرباح شبكة الاحتياط والتدوير (${usd(s.bottom_profit_total)}) تذهب إلى صندوق التخفيض، وتقرر من اللوحة: تخفيض العالق، أو ربح، أو طبقات جديدة.</div>` : ""}
   </div>`;
 }
 
@@ -518,42 +574,39 @@ function renderGrid() {
 const FIELDS = [
   {sec: "core", g: "رأس المال", icon: "wallet", items: [
     {k: "ACTIVE_CAPITAL", t: "num", step: 500, min: 10, u: "$", label: "مال التداول", hint: "يُوزَّع على صفقات الشبكة"},
-    {k: "RESERVE_CAPITAL", t: "num", step: 500, min: 0, u: "$", label: "الاحتياط", hint: "يدخل عند الهبوط ويكبّر الربح في السوق الهادئ"},
+    {k: "RESERVE_CAPITAL", t: "num", step: 500, min: 0, u: "$", label: "الاحتياط", hint: "يُقرض للشبكة في العرضي ويحمي عند الهبوط"},
   ]},
-  {sec: "core", g: "الصفقات", icon: "layers", items: [
-    {k: "GRID_LAYERS", t: "int", step: 1, min: 1, label: "عدد الصفقات", hint: "أقل = صفقة أكبر وربح أكبر في الدورة"},
-    {k: "GRID_STEP_PERCENT", t: "num", step: 0.05, min: 0.05, u: "%", label: "ربح كل صفقة", hint: "المسافة بين الشراء والبيع"},
-    {k: "GRID_TIER_GROWTH", t: "seg", opts: [[1, "متقاربة"], [1.08, "متوسطة"], [1.12, "متباعدة"], [1.2, "بعيدة"]], label: "تباعدها عند الهبوط"},
+  {sec: "core", g: "الشبكة", icon: "layers", items: [
+    {k: "GRID_LAYERS", t: "int", step: 1, min: 1, label: "عدد الصفقات"},
+    {k: "STEP_MODE", t: "seg", opts: [["AUTO", "تلقائية"], ["MANUAL", "ثابتة"]], label: "المسافة بين الصفقات", hint: "تلقائية = نصف التذبذب، وتتسع مع قوة الاتجاه"},
+    {k: "GRID_STEP_PERCENT", t: "num", step: 0.05, min: 0.05, u: "%", label: "المسافة الثابتة", show: d => d.STEP_MODE === "MANUAL"},
   ]},
-  {sec: "core", g: "الاحتياط عند الهبوط", icon: "layers", items: [
-    {k: "BOTTOM_LAYERS", t: "int", step: 1, min: 0, max: 50, label: "عدد صفقاته", hint: "0 = لا يُستعمل للهبوط"},
-    {k: "BOTTOM_STEP_PERCENT", t: "num", step: 0.25, min: 0.25, u: "%", label: "المسافة بينها"},
+  {sec: "core", g: "الاحتياط", icon: "layers", items: [
+    {k: "RANGE_BOOST_RESERVE_PERCENT", t: "seg", opts: [[0, "لا"], [30, "30%"], [50, "50%"], [80, "80%"]], label: "يُقرض للشبكة في العرضي حتى", hint: "يعود للاحتياط فور بداية أي اتجاه"},
+    {k: "BOTTOM_LAYERS", t: "int", step: 1, min: 0, max: 50, label: "صفقاته عند الهبوط", hint: "تعمل مثل الشبكة، والمسافة تلقائية"},
   ]},
   {sec: "core", g: "لا يتوقف عن الربح", icon: "cyc", toggle: "ROTATE_ENABLED",
    note: "إذا نزل السعر تحت كل الصفقات: يبيع جزءاً من عملاته عند كل ارتداد ويشتريه أرخص.", items: [
     {k: "ROTATE_FRACTION", t: "seg", opts: [[30, "30%"], [50, "50%"], [70, "70%"]], label: "من العملات"},
-    {k: "ROTATE_STEP_PERCENT", t: "seg", opts: [[0.3, "0.3%"], [0.5, "0.5%"], [0.7, "0.7%"]], label: "ربح كل مرة"},
   ]},
-  {sec: "core", g: "تكبير الربح في السوق الهادئ", icon: "cyc", toggle: "RANGE_BOOST_ENABLED",
-   note: "حين يتذبذب السعر في مكانه تكبر أقرب الصفقات تلقائياً من الاحتياط، وتعود طبيعية عند بداية الهبوط.", items: [
-    {k: "RANGE_BOOST_MAX", t: "seg", opts: [[2, "×2"], [3, "×3"], [5, "×5"], [8, "×8"]], label: "حتى"},
-    {k: "RANGE_BOOST_CRASH_PERCENT", t: "seg", opts: [[0.5, "0.5%"], [0.8, "0.8%"], [1.2, "1.2%"]], label: "يتوقف تلقائياً عند هبوط سريع", hint: "خلال 15 دقيقة، ويبقى متوقفاً ساعتين"},
+  {sec: "core", g: "صندوق التخفيض", icon: "wallet", items: [
+    {k: "POOL_POLICY", t: "seg", opts: [["MANUAL", "يدوي"], ["STUCK", "العالق"], ["PROFIT", "ربح"], ["LAYERS", "طبقات"]], label: "أرباح الاحتياط تذهب إلى", hint: "أو قرّر بنفسك من أزرار اللوحة"},
   ]},
   {sec: "core", g: "عملات تتداول بيعاً ثم شراءً", icon: "cyc", toggle: "SELL_GRID_ENABLED",
    note: "عملات تملكها تُباع عند الصعود وتُشترى أرخص عند النزول، فيزيد عددها.", items: [
     {k: "SELL_GRID_CAPITAL", t: "num", step: 500, min: 0, u: "$", label: "قيمتها", hint: "في الحقيقي: SOL في محفظتك خارج الشبكة"},
     {k: "REBALANCE_ENABLED", t: "bool", label: "تعويض العملات من الأرباح في الصعود"},
   ]},
+  {sec: "adv", g: "الأمان", icon: "shield", items: [
+    {k: "RANGE_BOOST_CRASH_PERCENT", t: "seg", opts: [[0.5, "0.5%"], [0.8, "0.8%"], [1.2, "1.2%"]], label: "إلغاء التكبير عند هبوط سريع", hint: "خلال 15 دقيقة"},
+    {k: "PROFIT_LOCK_PERCENT", t: "seg", opts: [[0, "لا"], [25, "25%"], [50, "50%"]], label: "يُحفظ من كل ربح", hint: "رصيد محمي لا يستعمله البوت"},
+    {k: "MAX_COIN_PERCENT", t: "seg", opts: [[60, "60%"], [75, "75%"], [90, "90%"]], label: "أقصى نسبة عملات من المال"},
+    {k: "STABLE_ALERT", t: "bool", label: "تنبيه إن ابتعد FDUSD عن الدولار"},
+  ]},
   {sec: "adv", g: "الأرباح والإشعارات", icon: "bell", items: [
     {k: "COMPOUND_MODE", t: "seg", opts: [["OFF", "لا شيء"], ["LAYERS", "صفقات جديدة"], ["SIZE", "تكبير الصفقات"]], label: "الأرباح تتحول إلى"},
     {k: "CYCLE_SUMMARY_MINUTES", t: "int", step: 15, min: 0, u: "د", label: "ملخص الأرباح كل", hint: "0 = بدون"},
     {k: "NOTIFY_EACH_CYCLE", t: "bool", label: "إشعار لكل دورة"},
-  ]},
-  {sec: "adv", g: "حمايات اختيارية", icon: "shield", items: [
-    {k: "TREND_FILTER", t: "bool", label: "لا شراء في الاتجاه الهابط", hint: "يوقف الربح أثناء الهبوط"},
-    {k: "TREND_MA_DAYS", t: "int", step: 5, min: 5, max: 200, u: "يوم", label: "مدة الاتجاه"},
-    {k: "CRASH_GUARD", t: "bool", label: "إيقاف مؤقت عند انهيار مفاجئ"},
-    {k: "STUCK_STOP_LOSS_PERCENT", t: "num", step: 1, min: 0, u: "%", label: "بيع العالق بخسارة عند", hint: "0 = انتظار الارتداد"},
   ]},
   {sec: "adv", g: "الزوج", icon: "power", items: [
     {k: "SYMBOL", t: "text", label: "الزوج"},
@@ -665,7 +718,7 @@ function renderSettings() {
     return `<div class="card scard ${g.toggle && !on ? "off" : ""}">
       <div class="shead"><span class="sic">${ICON_SM[g.icon]}</span><h4>${g.g}</h4>${g.toggle ? sw(g.toggle) : ""}</div>
       ${g.note ? `<div class="snote">${blocked ? (g.needsNote || "يتطلب تفعيل الحماية بالعقود أولاً.") : g.note}</div>` : ""}
-      ${on ? g.items.map(row).join("") : ""}
+      ${on ? g.items.filter(f => !f.show || f.show(d)).map(row).join("") : ""}
     </div>`;
   };
   const core = FIELDS.filter(g => g.sec === "core").map(card).join("");
@@ -683,7 +736,7 @@ function renderSettings() {
 
   el.innerHTML = `
   <div class="card sumcard" id="sumBox"></div>
-  <div class="presets"><span>تعبئة سريعة:</span>${Object.entries(STYLES).map(([k, st]) => `<button data-style="${k}">${st.name}</button>`).join("")}</div>
+
   ${core}
   <button class="advbtn" id="advBtn">${S.showAdv ? "إخفاء الخيارات الإضافية ▴" : "خيارات إضافية ▾"}</button>
   ${adv}${modeCard}
@@ -723,16 +776,19 @@ function renderSettings() {
 // ملخص فوري في أعلى الإعدادات
 function updateSummary() {
   const d = S.draft, box = $("#sumBox"); if (!d || !box) return;
-  const price = S.status?.price || 0, f = planFacts(d, price);
+  const m = S.status?.market || {}, price = S.status?.price || 0;
+  const n = Math.max(1, +d.GRID_LAYERS || 1), ov = (+d.ACTIVE_CAPITAL || 0) / n;
+  const step = d.STEP_MODE === "MANUAL" ? (+d.GRID_STEP_PERCENT || 0) : (m.step || 0.2);
+  const lend = (+d.RESERVE_CAPITAL || 0) * (+d.RANGE_BOOST_RESERVE_PERCENT || 0) / 100;
+  const mult = m.state === "range" ? 1 + lend / (5 * ov || 1) : 1;
   const total = (+d.ACTIVE_CAPITAL || 0) + (+d.RESERVE_CAPITAL || 0) + (d.SELL_GRID_ENABLED ? (+d.SELL_GRID_CAPITAL || 0) : 0);
-  const ov = (+d.ACTIVE_CAPITAL || 0) / Math.max(1, +d.GRID_LAYERS || 1);
   box.innerHTML = `<div class="sumtop"><span>رأس المال الكلي</span><b class="num">$${nf(total, 0)}</b></div>
     <div class="sumgrid">
       <div><span>الصفقة</span><b class="num">$${nf(ov, 0)}</b></div>
-      <div><span>ربح الدورة</span><b class="num pos">$${nf(f.ppc, 2)}${f.maxppc > f.ppc * 1.05 ? `<small> → ${nf(f.maxppc, 2)}</small>` : ""}</b></div>
-      <div><span>يشتري حتى</span><b class="num">${f.floor ? nf(f.floor, 2) : nf(f.deep, 0) + "%"}</b></div>
+      <div><span>المسافة الآن</span><b class="num">${nf(step, 2)}%</b></div>
+      <div><span>ربح الدورة الآن</span><b class="num pos">$${nf(ov * mult * step / 100, 2)}</b></div>
     </div>
-    <div class="muted sumnote">يغطي هبوطاً ${nf(f.deep, 0)}%، ثم ${d.ROTATE_ENABLED ? "يستمر في الربح بتداول جزء من عملاته" : "يتوقف عن الشراء وينتظر الارتداد"}.${f.maxppc > f.ppc * 1.05 ? " في السوق الهادئ يكبر ربح الدورة تلقائياً." : ""}</div>`;
+    <div class="muted sumnote">${d.STEP_MODE === "MANUAL" ? "المسافة ثابتة كما حددتها." : "المسافة والحجم يتغيران تلقائياً حسب السوق: أقرب وأكبر في العرضي، أبعد وأصغر عند بداية أي اتجاه."}</div>`;
 }
 
 /* =====================================================================
@@ -902,6 +958,7 @@ const Demo = {
       STUCK_EXIT_PROFIT_PERCENT: .2, OFFSET_MIN_APPLY: 1, COMPOUND_SIZE_MIN: 10, CANCEL_BUYS_ON_FEE_CHANGE: true, NOTIFY_EACH_CYCLE: false, CYCLE_SUMMARY_MINUTES: 60,
       RANGE_BOOST_ENABLED: true, RANGE_BOOST_MAX: 5, RANGE_BOOST_LAYERS: 5, RANGE_BOOST_RESERVE_PERCENT: 50, RANGE_BOOST_CRASH_PERCENT: 0.5,
       ROTATE_ENABLED: true, ROTATE_FRACTION: 50, ROTATE_STEP_PERCENT: 0.5,
+      STEP_MODE: "AUTO", POOL_POLICY: "STUCK", PROFIT_LOCK_PERCENT: 25, MAX_COIN_PERCENT: 75, STABLE_ALERT: true,
       SELL_GRID_ENABLED: true, SELL_GRID_CAPITAL: 5000, SELL_GRID_LAYERS: 0, SELL_GRID_STEP_PERCENT: 0, REBALANCE_ENABLED: true, REBALANCE_DRIFT_PERCENT: 15,
       TREND_FILTER: true, TREND_MA_DAYS: 50, CRASH_GUARD: true, CRASH_DROP_PERCENT: 3, CRASH_WINDOW_MIN: 15, CRASH_PAUSE_MIN: 60, STUCK_STOP_LOSS_PERCENT: 0};
     this.st = {symbol: "SOLFDUSD", mode: "DRY", control: "RUNNING", base_asset: "SOL", quote_asset: "FDUSD", price, bid: price, ask: price + .01,
@@ -911,10 +968,12 @@ const Demo = {
       base_balance: 21.63, quote_balance: 4920, base_ratio: 38.5, fee: {maker: 0, frozen: false, checked_at: now / 1000},
       stuck: [{id: 4, buy: 158.92, sell: 159.24, qty: 1.18, offset: 6.1, dist: 11.85}, {id: 5, buy: 158.6, sell: 158.92, qty: 1.18, offset: 0, dist: 11.62}, {id: 6, buy: 158.28, sell: 158.6, qty: 1.18, offset: 0, dist: 11.4}],
       ladder: {}, history: hist, settings,
+      market: {state: "range", er: 0.12, sigma: 0.38, step: 0.19, mult: 2.07, lent: 1680, own: 0, free: 1120},
+      today_profit: 31.4, today_cycles: 58,
       boost: {enabled: true, mult: 2.07, er: 0.12, value: 387.5, profit: 0.78},
       sell_grid: {enabled: true, layers: 30, coins: 31.4, cash: 640, start_coins: 35.1, coin_equiv: 35.9, cycles: 287, coin_gain: 0.82, rebalance: true, rebal_count: 2, rebal_spent: 18.4},
       hedge: {enabled: false, on: false, qty: 0, pnl: 0, hunt_cycles: 214, hunt_lots: 6, rotating: true},
-      guards: {trend_on: true, trend_bearish: false, trend_ma: 138.4, crash_on: true, crash_until: 0, buys_blocked: false, stop_pct: 0, stop_exits: 0, stop_loss_total: 0}, settings_ack: {version: null, errors: {}}, allow_live_switch: false, last_error: "", server_time_ms: now};
+      guards: {trend_on: false, trend_bearish: false, trend_ma: 138.4, crash_on: true, crash_until: 0, buys_blocked: false, stop_pct: 0, stop_exits: 0, stop_loss_total: 0}, settings_ack: {version: null, errors: {}}, allow_live_switch: false, last_error: "", server_time_ms: now};
     this.ladder();
     const lv = ["info", "success", "warning", "danger", "success"];
     S.events = [["success", "ملخص 60 دقيقة", "14 دورة • +5.25$ • الإجمالي " + nf(p) + "$"], ["warning", "صفقة عالقة", "#6 هدفها 158.60 أعلى من السعر بـ 10.1%"],
