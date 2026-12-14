@@ -137,6 +137,32 @@ main{padding:4px 16px calc(96px + var(--safe-b));max-width:640px;margin:0 auto}
 .btn:disabled{opacity:.4}
 .savebar{position:sticky;bottom:calc(84px + var(--safe-b));z-index:5;padding-top:6px}
 
+
+/* ---------- Settings (organized) ---------- */
+.subtabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:4px;margin-bottom:12px;position:sticky;top:calc(62px + var(--safe-t));z-index:6}
+.subtabs button{padding:10px 0;border-radius:10px;font-weight:700;font-size:14px;color:var(--mute)}
+.subtabs button.on{background:var(--card2);color:var(--gold2);box-shadow:inset 0 0 0 1px var(--line)}
+.scard{padding:14px 16px}
+.scard.off{opacity:.75}
+.shead{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.shead h4{margin:0;font-size:15.5px;flex:1}
+.sic{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:rgba(240,185,75,.12);color:var(--gold)}
+.sic svg{width:18px;height:18px}
+.snote{color:var(--mute);font-size:12.5px;line-height:1.6;margin:2px 0 6px}
+.srow{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-top:1px solid var(--line)}
+.srow.inline{flex-direction:row;align-items:center;justify-content:space-between}
+.sl b{font-size:14px;font-weight:600;display:block}
+.sl small{display:block;color:var(--dim);font-size:12px;margin-top:2px}
+.sl em{display:block;color:var(--red);font-size:12px;font-style:normal;margin-top:2px}
+.stepper{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px;direction:ltr;width:100%}
+.stepper>button{height:44px;border-radius:12px;background:var(--card2);border:1px solid var(--line);font-size:22px;font-weight:700;color:var(--gold2)}
+.stepper>button:active{transform:scale(.95)}
+.sv{min-width:0;display:flex;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:0 12px;height:44px}
+.sv:focus-within{border-color:var(--gold)}
+.sv input{flex:1;min-width:0;width:100%;background:none;border:0;outline:0;font-size:17px;font-weight:700;text-align:center;-moz-appearance:textfield}
+.sv input::-webkit-outer-spin-button,.sv input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.sv span{color:var(--mute);font-weight:700;font-size:14px}
+.inp.sym{width:100%;text-align:center;font-weight:700;font-size:16px;height:44px}
 /* ---------- Alerts ---------- */
 .ev{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
 .ev:first-of-type{border-top:0}
@@ -444,69 +470,110 @@ function renderGrid() {
 /* =====================================================================
    RENDER — Settings
    ===================================================================== */
+const SET_TABS = [["main", "الأساسي"], ["protect", "الحماية"], ["more", "أخرى"]];
 const FIELDS = [
-  {g: "رأس المال", items: [
-    {k: "SYMBOL", t: "text", label: "الزوج", hint: "تغييره يتطلب الإيقاف الكامل."},
-    {k: "ACTIVE_CAPITAL", t: "num", step: 100, label: "رأس المال النشط ($)"},
-    {k: "RESERVE_CAPITAL", t: "num", step: 100, label: "الاحتياطي ($)"},
+  {tab: "main", g: "رأس المال", icon: "wallet", items: [
+    {k: "SYMBOL", t: "text", label: "الزوج"},
+    {k: "ACTIVE_CAPITAL", t: "num", step: 100, min: 10, u: "$", label: "رأس المال النشط"},
+    {k: "RESERVE_CAPITAL", t: "num", step: 100, min: 0, u: "$", label: "الاحتياطي"},
   ]},
-  {g: "الشبكة", items: [
-    {k: "GRID_LAYERS", t: "int", step: 1, label: "عدد الطبقات"},
-    {k: "GRID_STEP_PERCENT", t: "num", step: 0.01, label: "الفارق بين الطبقات (%)"},
+  {tab: "main", g: "الشبكة", icon: "layers", calc: true, items: [
+    {k: "GRID_LAYERS", t: "int", step: 1, min: 1, label: "عدد الطبقات"},
+    {k: "GRID_STEP_PERCENT", t: "num", step: 0.05, min: 0.05, u: "%", label: "الفارق بين الطبقات"},
     {k: "COMPOUND_MODE", t: "seg", opts: [["OFF", "إيقاف"], ["LAYERS", "طبقات"], ["SIZE", "حجم"]], label: "إعادة استثمار الأرباح"},
   ]},
-  {g: "الحماية بالعقود", items: [
-    {k: "HEDGE_ENABLED", t: "bool", label: "تفعيل الحماية"},
-    {k: "HEDGE_MAX_LOSS_PERCENT", t: "num", step: 0.5, label: "التفعيل عند خسارة (%)", hint: "من رأس المال. الموصى به 1.5"},
-    {k: "HEDGE_RELEASE_PERCENT", t: "num", step: 0.5, label: "الرفع عند ارتداد (%)", hint: "الموصى به 4"},
-    {k: "HEDGE_LEVERAGE", t: "int", step: 1, label: "الرافعة", hint: "مع 5×: حوالي 1,300 USDT في Futures"},
+  {tab: "protect", g: "الحماية بالعقود", icon: "shield", toggle: "HEDGE_ENABLED",
+   note: "يفتح بيعاً على المكشوف بحجم عملاتك عند الخسارة المحددة، ويغلقه عند الارتداد.", items: [
+    {k: "HEDGE_MAX_LOSS_PERCENT", t: "num", step: 0.5, min: 0, u: "%", label: "التفعيل عند خسارة", hint: "من رأس المال — الموصى به 1.5"},
+    {k: "HEDGE_RELEASE_PERCENT", t: "num", step: 0.5, min: 0.5, u: "%", label: "الرفع عند ارتداد", hint: "الموصى به 4"},
+    {k: "HEDGE_LEVERAGE", t: "int", step: 1, min: 1, max: 5, u: "×", label: "الرافعة", hint: "5× ≈ 1,300 USDT في Futures"},
   ]},
-  {g: "صيد الهبوط", items: [
-    {k: "HUNT_ENABLED", t: "bool", label: "تفعيل الصيد أثناء الحماية"},
-    {k: "HUNT_FRACTION", t: "int", step: 10, label: "نسبة العملات للصيد (%)"},
-    {k: "HUNT_STEP_PERCENT", t: "num", step: 0.1, label: "فارق الصيد (%)"},
+  {tab: "protect", g: "صيد الهبوط", icon: "cyc", toggle: "HUNT_ENABLED", needs: "HEDGE_ENABLED",
+   note: "أثناء الحماية: يبيع جزءاً من العملات عند كل ارتداد ويعيد شراءه أرخص.", items: [
+    {k: "HUNT_FRACTION", t: "int", step: 10, min: 10, max: 80, u: "%", label: "نسبة العملات للصيد"},
+    {k: "HUNT_STEP_PERCENT", t: "num", step: 0.1, min: 0.2, u: "%", label: "فارق الصيد"},
   ]},
-  {g: "الإشعارات", items: [
-    {k: "CYCLE_SUMMARY_MINUTES", t: "int", step: 15, label: "ملخص الأرباح كل (دقيقة)", hint: "0 لتعطيله"},
+  {tab: "more", g: "الإشعارات", icon: "bell", items: [
+    {k: "CYCLE_SUMMARY_MINUTES", t: "int", step: 15, min: 0, u: "د", label: "ملخص الأرباح كل", hint: "0 = بدون ملخص"},
     {k: "NOTIFY_EACH_CYCLE", t: "bool", label: "إشعار لكل دورة"},
   ]},
 ];
+const ICON_SM = {
+  wallet: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M16 13h2M3 10h18"/></svg>`,
+  layers: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg>`,
+  shield: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>`,
+  cyc: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>`,
+  bell: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>`,
+  power: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v9M6.3 7a8 8 0 1 0 11.4 0"/></svg>`,
+};
 
 function renderSettings() {
   const s = S.status, el = $("#tab-set");
   if (!s) { el.innerHTML = `<div class="skeleton">—</div>`; return; }
   if (!S.draft) S.draft = {...(s.settings || {})};
+  S.setTab = S.setTab || "main";
   const d = S.draft, errs = (s.settings_ack && s.settings_ack.version === S.pendingVersion) ? (s.settings_ack.errors || {}) : {};
   const dirty = Object.keys(d).some(k => String(d[k]) !== String(s.settings?.[k]));
+  const sw = (k) => `<label class="switch"><input type="checkbox" data-k="${k}" ${d[k] ? "checked" : ""}><i></i></label>`;
   const ctrl = f => {
     const v = d[f.k];
-    if (f.t === "bool") return `<label class="switch"><input type="checkbox" data-k="${f.k}" ${v ? "checked" : ""}><i></i></label>`;
+    if (f.t === "bool") return sw(f.k);
     if (f.t === "seg") return `<div class="seg">${f.opts.map(([o, l]) => `<button data-seg="${f.k}" data-v="${o}" class="${v === o ? "on" : ""}">${l}</button>`).join("")}</div>`;
-    return `<input class="inp num" data-k="${f.k}" data-t="${f.t}" ${f.t !== "text" ? `type="number" inputmode="decimal" step="${f.step}"` : `autocapitalize="characters"`} value="${esc(v)}">`;
+    if (f.t === "text") return `<input class="inp num sym" data-k="${f.k}" data-t="text" autocapitalize="characters" value="${esc(v)}">`;
+    return `<div class="stepper"><button data-dec="${f.k}" aria-label="أقل">−</button>
+      <div class="sv"><input class="num" data-k="${f.k}" data-t="${f.t}" type="number" inputmode="decimal" step="${f.step}" value="${esc(v)}">${f.u ? `<span>${f.u}</span>` : ""}</div>
+      <button data-inc="${f.k}" aria-label="أكثر">+</button></div>`;
   };
+  const row = f => `<div class="srow ${f.t === "bool" || f.t === "seg" ? "inline" : ""}">
+      <div class="sl"><b>${f.label}</b>${f.hint ? `<small>${f.hint}</small>` : ""}${errs[f.k] ? `<em>${esc(errs[f.k])}</em>` : ""}</div>${ctrl(f)}</div>`;
   const live = s.mode === "LIVE", stopped = s.control === "STOPPED";
 
-  el.innerHTML = FIELDS.map(g => `<div class="card group"><h3>${g.g}</h3>${g.items.map(f => `
-    <div class="field"><label><span>${f.label}</span>${ctrl(f)}</label>
-      ${f.hint ? `<div class="hint">${f.hint}</div>` : ""}${errs[f.k] ? `<div class="err">${esc(errs[f.k])}</div>` : ""}</div>`).join("")}
-    ${g.g === "الشبكة" ? `<div class="calc" id="calcBox"></div>` : ""}
-  </div>`).join("") + `
-  <div class="card"><h3>وضع التشغيل <span class="chip ${live ? "live" : "dry"}">${live ? "حقيقي" : "محاكاة"}</span></h3>
-    <div class="muted" style="margin-bottom:12px">${stopped ? "البوت متوقف، يمكنك تبديل الوضع." : "أوقف البوت إيقافاً كاملاً لتبديل الوضع."}</div>
+  const cards = FIELDS.filter(g => g.tab === S.setTab).map(g => {
+    const on = g.toggle ? !!d[g.toggle] : true;
+    const blocked = g.needs && !d[g.needs];
+    return `<div class="card scard ${g.toggle && !on ? "off" : ""}">
+      <div class="shead"><span class="sic">${ICON_SM[g.icon]}</span><h4>${g.g}</h4>${g.toggle ? sw(g.toggle) : ""}</div>
+      ${g.note ? `<div class="snote">${blocked ? "يتطلب تفعيل الحماية بالعقود أولاً." : g.note}</div>` : ""}
+      ${on ? g.items.map(row).join("") : ""}
+      ${g.calc ? `<div class="calc" id="calcBox"></div>` : ""}
+    </div>`;
+  }).join("");
+
+  const modeCard = S.setTab !== "more" ? "" : `
+  <div class="card scard">
+    <div class="shead"><span class="sic">${ICON_SM.power}</span><h4>وضع التشغيل</h4><span class="chip ${live ? "live" : "dry"}">${live ? "حقيقي" : "محاكاة"}</span></div>
+    <div class="snote">${stopped ? "البوت متوقف، يمكنك تبديل الوضع." : "أوقف البوت إيقافاً كاملاً لتبديل الوضع."}</div>
     ${live ? `<button class="btn ghost" id="toDry" ${stopped ? "" : "disabled"}>التبديل إلى المحاكاة</button>`
            : `<button class="btn danger" id="toLive" ${stopped && s.allow_live_switch ? "" : "disabled"}>التبديل إلى التداول الحقيقي</button>
-              ${s.allow_live_switch ? "" : `<div class="muted" style="margin-top:8px">يتطلب مفاتيح Binance على الخادم.</div>`}
+              ${s.allow_live_switch ? "" : `<div class="snote" style="margin-top:8px">يتطلب مفاتيح Binance على الخادم.</div>`}
               <button class="btn ghost" id="resetPaper" style="margin-top:8px" ${stopped ? "" : "disabled"}>إعادة ضبط المحاكاة</button>`}
-  </div>
+  </div>`;
+
+  el.innerHTML = `
+  <div class="subtabs">${SET_TABS.map(([k, l]) => `<button data-st="${k}" class="${S.setTab === k ? "on" : ""}">${l}</button>`).join("")}</div>
+  ${cards}${modeCard}
   <div class="savebar ${dirty ? "" : "hidden"}"><button class="btn primary" id="saveBtn">حفظ وإرسال للبوت</button></div>`;
 
   updateCalc();
+  const allF = FIELDS.flatMap(g => g.items);
+  const setVal = (k, v) => { d[k] = v; $(".savebar").classList.remove("hidden"); updateCalc(); };
+  el.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { S.setTab = b.dataset.st; renderSettings(); window.scrollTo({top: 0}); });
   el.querySelectorAll("input[data-k]").forEach(i => i.oninput = () => {
     const k = i.dataset.k;
-    d[k] = i.type === "checkbox" ? i.checked : (i.dataset.t === "text" ? i.value.toUpperCase() : (i.value === "" ? "" : Number(i.value)));
-    $(".savebar").classList.remove("hidden");
-    updateCalc();
+    if (i.type === "checkbox") { d[k] = i.checked; renderSettings(); return; }
+    setVal(k, i.dataset.t === "text" ? i.value.toUpperCase() : (i.value === "" ? "" : Number(i.value)));
   });
+  const bump = (k, dir) => {
+    const f = allF.find(x => x.k === k); if (!f) return;
+    let v = (+d[k] || 0) + dir * f.step;
+    if (f.min != null) v = Math.max(f.min, v);
+    if (f.max != null) v = Math.min(f.max, v);
+    v = +v.toFixed(4);
+    const inp = el.querySelector(`input[data-k="${k}"]`); if (inp) inp.value = v;
+    setVal(k, v);
+  };
+  el.querySelectorAll("[data-inc]").forEach(b => b.onclick = () => bump(b.dataset.inc, 1));
+  el.querySelectorAll("[data-dec]").forEach(b => b.onclick = () => bump(b.dataset.dec, -1));
   el.querySelectorAll("[data-seg]").forEach(b => b.onclick = () => { d[b.dataset.seg] = b.dataset.v; renderSettings(); });
   $("#saveBtn") && ($("#saveBtn").onclick = saveSettings);
   $("#toLive") && ($("#toLive").onclick = () => modal({title: "⚠ التداول الحقيقي", danger: true, requireText: "LIVE", confirm: "تفعيل الحقيقي",
