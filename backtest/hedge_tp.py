@@ -3,6 +3,8 @@
 
 BT_HEDGE_TP_BOUNCE      نسبة الارتداد من أدنى سعر أثناء الحماية لإغلاق العقد (0 = معطّل)
 BT_HEDGE_TP_MAX_REOPEN  أقصى عدد لإعادة الفتح؛ بعده يبقى العقد مفتوحاً حتى خط الرفع العادي
+BT_HEDGE_TP_STOP        بعد الإغلاق: لا إعادة فتح، والبوت لا يشتري حتى يعود السعر فوق خط الرفع
+                        (يحاكي «إيقاف البوت حتى يستقر السوق ثم إعادته»)
 """
 import engine as E
 
@@ -41,6 +43,8 @@ def manage_hedge(self, mid):
             st["armed"] = False
             st["low"] = None
             return
+        if getattr(self.s, "BT_HEDGE_TP_STOP", False):
+            return  # متوقف: لا حماية جديدة، العملات مكشوفة حتى يعود السعر
         if mid < st["low"] and _open(self, mid):
             st["armed"] = False
             st["reopens"] += 1
@@ -56,7 +60,7 @@ def manage_hedge(self, mid):
         return
     st["low"] = min(st["low"] or mid, mid)
     max_re = int(getattr(self.s, "BT_HEDGE_TP_MAX_REOPEN", 2) or 0)
-    if st["reopens"] >= max_re:
+    if st["reopens"] >= max_re and not getattr(self.s, "BT_HEDGE_TP_STOP", False):
         return  # استُنفدت إعادات الفتح: يبقى العقد حتى خط الرفع
     if mid >= st["low"] * (ONE + bounce / HUNDRED):
         h = self._get_hedge()
@@ -71,3 +75,19 @@ def manage_hedge(self, mid):
 
 
 E.Engine.manage_hedge = manage_hedge
+
+
+_orig_guards = E.Engine.update_guards
+
+
+def update_guards(self, mid):
+    _orig_guards(self, mid)
+    st = self.__dict__.get("_tp")
+    if st and st["armed"] and getattr(self.s, "BT_HEDGE_TP_STOP", False) and not self.buys_blocked:
+        self.buys_blocked = True  # البوت «متوقف» عن الشراء
+        for t in list(self.trades):
+            if t.status == E.BUY_OPEN and t in self.trades:
+                self._cancel(t)
+
+
+E.Engine.update_guards = update_guards
