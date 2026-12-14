@@ -509,5 +509,86 @@
    "HUNT_FRACTION": 30,
    "HUNT_STEP_PERCENT": 0.7
   }
+ },
+ "TP2": {
+  "title": "زائدة 20% + جني ربح العقد عند ارتداد 2%",
+  "settings": {
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 1.5,
+   "HEDGE_RELEASE_PERCENT": 4,
+   "HEDGE_LEVERAGE": 5,
+   "HEDGE_MARGIN_USDT": 1300,
+   "HEDGE_EXTRA_PERCENT": 20,
+   "BT_HEDGE_TP_MAX_REOPEN": 2,
+   "BT_HEDGE_TP_BOUNCE": 2
+  }
+ },
+ "TP3": {
+  "title": "زائدة 20% + جني ربح عند ارتداد 3%",
+  "settings": {
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 1.5,
+   "HEDGE_RELEASE_PERCENT": 4,
+   "HEDGE_LEVERAGE": 5,
+   "HEDGE_MARGIN_USDT": 1300,
+   "HEDGE_EXTRA_PERCENT": 20,
+   "BT_HEDGE_TP_MAX_REOPEN": 2,
+   "BT_HEDGE_TP_BOUNCE": 3
+  }
+ },
+ "TP4": {
+  "title": "زائدة 20% + جني ربح عند ارتداد 4%",
+  "settings": {
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 1.5,
+   "HEDGE_RELEASE_PERCENT": 4,
+   "HEDGE_LEVERAGE": 5,
+   "HEDGE_MARGIN_USDT": 1300,
+   "HEDGE_EXTRA_PERCENT": 20,
+   "BT_HEDGE_TP_MAX_REOPEN": 2,
+   "BT_HEDGE_TP_BOUNCE": 4
+  }
+ },
+ "TP3N": {
+  "title": "حماية عادية (بلا زائدة) + جني ربح عند ارتداد 3%",
+  "settings": {
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 1.5,
+   "HEDGE_RELEASE_PERCENT": 4,
+   "HEDGE_LEVERAGE": 5,
+   "HEDGE_MARGIN_USDT": 1300,
+   "HEDGE_EXTRA_PERCENT": 0,
+   "BT_HEDGE_TP_MAX_REOPEN": 2,
+   "BT_HEDGE_TP_BOUNCE": 3
+  }
+ },
+ "TP3W": {
+  "title": "زائدة 50% (2000) + جني ربح عند ارتداد 3%",
+  "settings": {
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 1.5,
+   "HEDGE_RELEASE_PERCENT": 4,
+   "HEDGE_LEVERAGE": 5,
+   "HEDGE_MARGIN_USDT": 2000,
+   "HEDGE_EXTRA_PERCENT": 50,
+   "BT_HEDGE_TP_MAX_REOPEN": 2,
+   "BT_HEDGE_TP_BOUNCE": 3
+  }
+ },
+ "TP3H": {
+  "title": "زائدة 20% + جني ربح 3% + صيد 30%",
+  "settings": {
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 1.5,
+   "HEDGE_RELEASE_PERCENT": 4,
+   "HEDGE_LEVERAGE": 5,
+   "HEDGE_MARGIN_USDT": 1300,
+   "HEDGE_EXTRA_PERCENT": 20,
+   "BT_HEDGE_TP_MAX_REOPEN": 2,
+   "BT_HEDGE_TP_BOUNCE": 3,
+   "HUNT_ENABLED": true,
+   "HUNT_FRACTION": 30,
+   "HUNT_STEP_PERCENT": 0.7
+  }
  }
 }

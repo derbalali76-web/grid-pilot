@@ -29,6 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "server"))
 import config as C  # noqa: E402
 import engine as E  # noqa: E402
+import hedge_tp  # noqa: E402,F401  تجربة جني ربح العقد (اختبار فقط)
 
 logging.getLogger("engine").setLevel(logging.ERROR)
 
@@ -240,7 +241,8 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
         "final_stuck": sum(1 for t in eng.trades if t.stuck),
         "extra_layers": eng.extra_layers,
         "hedge_pnl": round(hedge_pnl, 2), "hedge_opens": eng.hedge_state.get("opens", 0),
-        "hedge_fees": round(float(eng.hedge_state.get("fees", 0)), 2), "recenters": eng.recenters, "hunt_cycles": eng.hunt_cycles,
+        "hedge_fees": round(float(eng.hedge_state.get("fees", 0)), 2), "recenters": eng.recenters,
+        "tp_closes": eng.__dict__.get("_tp", {}).get("closes", 0), "tp_reopens": eng.__dict__.get("_tp", {}).get("reopens", 0), "hunt_cycles": eng.hunt_cycles,
         "stop_exits": eng.stop_exits, "stop_loss_total": round(float(eng.stop_loss_total), 2),
         "final_coin_pct": round(float(base) * last_price / eq * 100, 1) if eq else 0,
         "runtime_sec": round(_real_time.time() - t0),
