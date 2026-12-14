@@ -150,6 +150,9 @@ main{padding:4px 16px calc(96px + var(--safe-b));max-width:640px;margin:0 auto}
 .poolbtns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
 .poolbtns button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;border-radius:14px;border:1px solid var(--line);background:var(--bg2);font-weight:700;font-size:12.5px}
 .poolbtns button:disabled{opacity:.4}.poolbtns .ico{width:20px;height:20px;color:var(--gold2)}
+.scard .srow:first-child{border-top:0}
+.sinfo{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}.sinfo div{background:var(--bg2);border-radius:12px;padding:10px 12px}
+.sinfo span{display:block;color:var(--mute);font-size:12px}.sinfo b{font-size:18px}
 .autohead{margin:14px 0 8px;font-size:12px;color:var(--mute)}.autohead b{color:var(--green)}
 .autogrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.autogrid div{border:1px dashed var(--line);border-radius:12px;padding:7px 10px}
 .autogrid span{display:block;color:var(--mute);font-size:11px}.autogrid b{font-size:14px;color:var(--text)}
@@ -574,30 +577,20 @@ function renderGrid() {
 /* =====================================================================
    RENDER — Settings
    ===================================================================== */
+const SET_TABS = [["cap", "رأس المال"], ["profit", "الأرباح"], ["general", "عام"]];
 const FIELDS = [
-  {sec: "core", g: "رأس المال", icon: "wallet", items: [
-    {k: "ACTIVE_CAPITAL", t: "num", step: 500, min: 10, u: "$", label: "مال التداول", hint: "يُوزَّع على صفقات الشبكة"},
-    {k: "RESERVE_CAPITAL", t: "num", step: 500, min: 0, u: "$", label: "الاحتياط", hint: "يقوّي الشبكة في السوق الهادئ ويحميها عند الهبوط"},
+  {sec: "cap", items: [
+    {k: "ACTIVE_CAPITAL", t: "num", step: 500, min: 10, u: "$", label: "مال التداول"},
+    {k: "RESERVE_CAPITAL", t: "num", step: 500, min: 0, u: "$", label: "الاحتياط"},
+    {k: "GRID_LAYERS", t: "int", step: 1, min: 1, label: "عدد الصفقات"},
   ]},
-  {sec: "core", g: "الشبكة", icon: "layers", items: [
-    {k: "GRID_LAYERS", t: "int", step: 1, min: 1, label: "عدد الصفقات", hint: "أقل = صفقة أكبر وربح أكبر في الدورة"},
-    {k: "RISK_STYLE", t: "seg", opts: [["CALM", "هادئ"], ["BALANCED", "متوازن"], ["BOLD", "جريء"]], label: "أسلوب التداول", hint: "جريء = صفقات أقرب وأكبر، وخسارة عائمة أكبر عند الهبوط"},
+  {sec: "profit", items: [
+    {k: "COMPOUND_MODE", t: "seg", opts: [["LAYERS", "صفقات جديدة"], ["OFF", "رصيد"]], label: "ربح الشبكة يصبح"},
+    {k: "POOL_POLICY", t: "seg", opts: [["STUCK", "تخفيض العالق"], ["PROFIT", "رصيد"], ["LAYERS", "صفقات"]], label: "ربح الاحتياط يصبح"},
   ]},
-  {sec: "core", g: "عند الهبوط", icon: "shield", items: [
-    {k: "ROTATE_ENABLED", t: "bool", label: "لا يتوقف عن الربح", hint: "تحت كل الصفقات: يتداول جزءاً من العملات عند كل ارتداد"},
-    {k: "STUCK_STOP_LOSS_PERCENT", t: "seg", opts: [[0, "انتظار"], [15, "15%"], [25, "25%"]], label: "الصفقة العالقة", hint: "انتظار = تبقى الخسارة عائمة حتى يعود السعر"},
-  ]},
-  {sec: "core", g: "الأرباح", icon: "cyc", items: [
-    {k: "COMPOUND_MODE", t: "seg", opts: [["LAYERS", "صفقات جديدة"], ["SIZE", "تكبير الصفقات"], ["OFF", "تبقى ربحاً"]], label: "أرباح الشبكة"},
-    {k: "POOL_POLICY", t: "seg", opts: [["STUCK", "العالق"], ["PROFIT", "ربح"], ["LAYERS", "طبقات"], ["MANUAL", "يدوي"]], label: "أرباح الاحتياط", hint: "أو قرّر من أزرار اللوحة"},
-    {k: "PROFIT_LOCK_PERCENT", t: "seg", opts: [[0, "لا شيء"], [25, "25%"], [50, "50%"]], label: "يُحفظ من كل ربح", hint: "رصيد محمي لا يستعمله البوت"},
-  ]},
-  {sec: "adv", g: "الإشعارات", icon: "bell", items: [
-    {k: "CYCLE_SUMMARY_MINUTES", t: "int", step: 15, min: 0, u: "د", label: "ملخص الأرباح كل", hint: "0 = بدون"},
-    {k: "NOTIFY_EACH_CYCLE", t: "bool", label: "إشعار لكل دورة"},
-  ]},
-  {sec: "adv", g: "الزوج", icon: "power", items: [
-    {k: "SYMBOL", t: "text", label: "زوج التداول"},
+  {sec: "general", items: [
+    {k: "CYCLE_SUMMARY_MINUTES", t: "int", step: 15, min: 0, u: "د", label: "ملخص الأرباح كل"},
+    {k: "NOTIFY_EACH_CYCLE", t: "bool", label: "إشعار لكل صفقة"},
   ]},
 ];
 const ICON_SM = {
@@ -709,12 +702,19 @@ function renderSettings() {
       ${on ? g.items.filter(f => !f.show || f.show(d)).map(row).join("") : ""}
     </div>`;
   };
-  const core = FIELDS.filter(g => g.sec === "core").map(card).join("");
-  const adv = S.showAdv ? FIELDS.filter(g => g.sec === "adv").map(card).join("") : "";
+  S.setTab = S.setTab || "cap";
+  const rows = FIELDS.filter(g => g.sec === S.setTab).flatMap(g => g.items).map(row).join("");
+  const ov = (+d.ACTIVE_CAPITAL || 0) / Math.max(1, +d.GRID_LAYERS || 1), mk = s.market || {};
+  const info = {
+    cap: `<div class="sinfo"><div><span>قيمة الصفقة</span><b class="num">$${nf(ov, 0)}</b></div><div><span>ربح الصفقة الآن</span><b class="num pos">$${nf(ov * (mk.mult || 1) * (mk.step || 0.2) / 100, 2)}</b></div></div>
+      <div class="snote" style="margin-top:12px">المسافة بين الصفقات وحجمها يتغيران تلقائياً حسب السوق.</div>`,
+    profit: `<div class="snote" style="margin-top:12px">صفقات جديدة = ربحك يكبر مع الوقت. تخفيض العالق = تُباع الصفقات العالقة أسرع.</div>`,
+    general: "",
+  }[S.setTab];
 
-  const modeCard = !S.showAdv ? "" : `
+  const modeCard = S.setTab !== "general" ? "" : `
   <div class="card scard">
-    <div class="shead"><span class="sic">${ICON_SM.power}</span><h4>وضع التشغيل</h4><span class="chip ${live ? "live" : "dry"}">${live ? "حقيقي" : "محاكاة"}</span></div>
+    <div class="shead"><h4>وضع التشغيل</h4><span class="chip ${live ? "live" : "dry"}">${live ? "حقيقي" : "محاكاة"}</span></div>
     <div class="snote">${stopped ? "البوت متوقف، يمكنك تبديل الوضع." : "أوقف البوت إيقافاً كاملاً لتبديل الوضع."}</div>
     ${live ? `<button class="btn ghost" id="toDry" ${stopped ? "" : "disabled"}>التبديل إلى المحاكاة</button>`
            : `<button class="btn danger" id="toLive" ${stopped && s.allow_live_switch ? "" : "disabled"}>التبديل إلى التداول الحقيقي</button>
@@ -723,17 +723,14 @@ function renderSettings() {
   </div>`;
 
   el.innerHTML = `
-  <div class="card sumcard" id="sumBox"></div>
-
-  ${core}
-  <button class="advbtn" id="advBtn">${S.showAdv ? "إخفاء ▴" : "الإشعارات والزوج ▾"}</button>
-  ${adv}${modeCard}
+  <div class="subtabs">${SET_TABS.map(([k, l]) => `<button data-st="${k}" class="${S.setTab === k ? "on" : ""}">${l}</button>`).join("")}</div>
+  <div class="card scard">${rows}${info}</div>
+  ${modeCard}
   <div class="savebar ${dirty ? "" : "hidden"}"><button class="btn primary" id="saveBtn">حفظ وإرسال للبوت</button></div>`;
 
-  updateSummary();
   const allF = FIELDS.flatMap(g => g.items);
-  const setVal = (k, v) => { d[k] = v; $(".savebar").classList.remove("hidden"); updateSummary(); };
-  $("#advBtn").onclick = () => { S.showAdv = !S.showAdv; renderSettings(); };
+  const setVal = (k, v) => { d[k] = v; $(".savebar").classList.remove("hidden"); if (k === "ACTIVE_CAPITAL" || k === "GRID_LAYERS") { const c = document.activeElement; renderSettings(); } };
+  el.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { S.setTab = b.dataset.st; renderSettings(); });
   el.querySelectorAll("[data-style]").forEach(b => b.onclick = () => {
     applyStyle(d, b.dataset.style, (+d.ACTIVE_CAPITAL || 0) + (+d.RESERVE_CAPITAL || 0));
     $(".savebar")?.classList.remove("hidden"); renderSettings(); toast("طُبّق أسلوب «" + STYLES[b.dataset.style].name + "» — راجع ثم احفظ"); });
