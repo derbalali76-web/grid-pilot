@@ -688,5 +688,59 @@
    "HUNT_FRACTION": 30,
    "HUNT_STEP_PERCENT": 0.7
   }
+ },
+ "U0": {
+  "title": "6000 + احتياط 3000 بلا حماية ولا صيد (مرجع)",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 3000
+  }
+ },
+ "U1": {
+  "title": "6000/3000 + حماية 1000×5 + صيد 50%",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 3000,
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 1.5,
+   "HEDGE_RELEASE_PERCENT": 4,
+   "HEDGE_LEVERAGE": 5,
+   "HEDGE_MARGIN_USDT": 1000,
+   "HUNT_ENABLED": true,
+   "HUNT_FRACTION": 50,
+   "HUNT_STEP_PERCENT": 0.7
+  }
+ },
+ "U50": {
+  "title": "U1 + الحماية فقط تحت متوسط 50 يوماً",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 3000,
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 1.5,
+   "HEDGE_RELEASE_PERCENT": 4,
+   "HEDGE_LEVERAGE": 5,
+   "HEDGE_MARGIN_USDT": 1000,
+   "HUNT_ENABLED": true,
+   "HUNT_FRACTION": 50,
+   "HUNT_STEP_PERCENT": 0.7,
+   "BT_HEDGE_MA_DAYS": 50
+  }
+ },
+ "U100": {
+  "title": "U1 + الحماية فقط تحت متوسط 100 يوم",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 3000,
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 1.5,
+   "HEDGE_RELEASE_PERCENT": 4,
+   "HEDGE_LEVERAGE": 5,
+   "HEDGE_MARGIN_USDT": 1000,
+   "HUNT_ENABLED": true,
+   "HUNT_FRACTION": 50,
+   "HUNT_STEP_PERCENT": 0.7,
+   "BT_HEDGE_MA_DAYS": 100
+  }
  }
 }
