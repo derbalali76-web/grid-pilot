@@ -132,6 +132,14 @@ main{padding:4px 16px calc(96px + var(--safe-b));max-width:640px;margin:0 auto}
 .sumtop{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}.sumtop span{color:var(--mute);font-size:13px}.sumtop b{font-size:22px;color:var(--gold2)}
 .sumgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.sumgrid div{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
 .sumgrid span{display:block;color:var(--mute);font-size:11.5px}.sumgrid b{font-size:16px}.sumnote{font-size:12px;margin-top:10px;line-height:1.6}
+.bigstep{display:grid;grid-template-columns:56px 1fr 56px;gap:8px;align-items:center;direction:ltr;margin:8px 0}
+.bigstep button{height:56px;border-radius:16px;background:var(--card2);border:1px solid var(--line);font-size:28px;font-weight:700;color:var(--gold2)}
+.bigstep div{text-align:center;font-size:30px;font-weight:800;color:var(--gold2)}
+.styles{display:grid;gap:8px}
+.stylebtn{display:block;text-align:right;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--bg2)}
+.stylebtn b{display:block;font-size:16px;margin-bottom:2px}.stylebtn small{color:var(--mute);font-size:12.5px;line-height:1.5}
+.stylebtn.on{border-color:var(--gold);background:linear-gradient(160deg,rgba(240,185,11,.12),var(--bg2))}.stylebtn.on b{color:var(--gold2)}
+.plan ul{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:10px}.plan li{font-size:14px;line-height:1.7}
 .advbtn{display:block;width:100%;padding:14px;margin:4px 0 12px;border-radius:14px;border:1px dashed var(--line);color:var(--mute);font-weight:700;font-size:14px}
 .calc div{flex:1;min-width:120px;background:var(--bg);border-radius:12px;padding:10px;font-size:12px;color:var(--mute)}
 .calc b{display:block;color:var(--gold2);font-size:16px;margin-top:2px}
@@ -571,10 +579,82 @@ const ICON_SM = {
   power: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v9M6.3 7a8 8 0 1 0 11.4 0"/></svg>`,
 };
 
+
+/* ---------- الإعدادات البسيطة (للمبتدئ) ---------- */
+const STYLES = {
+  calm: {name: "هادئ", desc: "أمان أكبر: طبقات أبعد واحتياط أكبر، ربح أقل في الدورة.",
+    a: 0.7, v: {GRID_LAYERS: 25, GRID_STEP_PERCENT: 0.25, GRID_TIER_GROWTH: 1.15, BOTTOM_RESERVE_PERCENT: 100, BOTTOM_LAYERS: 10, BOTTOM_STEP_PERCENT: 1.2,
+      ROTATE_ENABLED: true, ROTATE_FRACTION: 30, ROTATE_STEP_PERCENT: 0.6, RANGE_BOOST_ENABLED: true, RANGE_BOOST_MAX: 3, RANGE_BOOST_LAYERS: 3, RANGE_BOOST_RESERVE_PERCENT: 50}},
+  balanced: {name: "متوازن", desc: "الموصى به: ربح جيد، وتغطية هبوط عميقة، ولا يتوقف عن الربح.",
+    a: 0.65, v: {GRID_LAYERS: 20, GRID_STEP_PERCENT: 0.2, GRID_TIER_GROWTH: 1.12, BOTTOM_RESERVE_PERCENT: 100, BOTTOM_LAYERS: 10, BOTTOM_STEP_PERCENT: 1.0,
+      ROTATE_ENABLED: true, ROTATE_FRACTION: 50, ROTATE_STEP_PERCENT: 0.5, RANGE_BOOST_ENABLED: true, RANGE_BOOST_MAX: 5, RANGE_BOOST_LAYERS: 5, RANGE_BOOST_RESERVE_PERCENT: 80}},
+  bold: {name: "جريء", desc: "ربح أكبر في الدورة، لكن الخسارة العائمة أكبر عند الهبوط.",
+    a: 0.6, v: {GRID_LAYERS: 15, GRID_STEP_PERCENT: 0.2, GRID_TIER_GROWTH: 1.1, BOTTOM_RESERVE_PERCENT: 100, BOTTOM_LAYERS: 8, BOTTOM_STEP_PERCENT: 1.0,
+      ROTATE_ENABLED: true, ROTATE_FRACTION: 50, ROTATE_STEP_PERCENT: 0.5, RANGE_BOOST_ENABLED: true, RANGE_BOOST_MAX: 8, RANGE_BOOST_LAYERS: 5, RANGE_BOOST_RESERVE_PERCENT: 80}},
+};
+const COMMON = {COMPOUND_MODE: "LAYERS", TREND_FILTER: false, STUCK_STOP_LOSS_PERCENT: 0, SELL_GRID_ENABLED: false, REBALANCE_ENABLED: false};
+function applyStyle(d, key, total) {
+  const st = STYLES[key];
+  Object.assign(d, COMMON, st.v);
+  d.ACTIVE_CAPITAL = Math.round(total * st.a / 100) * 100;
+  d.RESERVE_CAPITAL = Math.max(0, Math.round(total - d.ACTIVE_CAPITAL));
+}
+function planFacts(d, price) {
+  const n = Math.max(1, +d.GRID_LAYERS || 1), g = Math.max(1, +d.GRID_TIER_GROWTH || 1);
+  const ov = (+d.ACTIVE_CAPITAL || 0) / n, step = (+d.GRID_STEP_PERCENT || 0) / 100, ppc = ov * step;
+  let p = 1, gap = step; for (let i = 0; i < n; i++) { p *= (1 - gap); gap *= g; }
+  const bl = +d.BOTTOM_LAYERS || 0, bs = (+d.BOTTOM_STEP_PERCENT || 0) / 100;
+  const used = (+d.RESERVE_CAPITAL || 0) * (+d.BOTTOM_RESERVE_PERCENT || 0) / 100;
+  const deep = used > 0 && bl > 0 ? (1 - p * Math.pow(1 - bs, bl)) * 100 : (1 - p) * 100;
+  let boost = 1;
+  if (d.RANGE_BOOST_ENABLED) {
+    const budget = (+d.RESERVE_CAPITAL || 0) * (+d.RANGE_BOOST_RESERVE_PERCENT || 0) / 100;
+    boost = Math.min(+d.RANGE_BOOST_MAX || 1, 1 + budget / (Math.max(1, +d.RANGE_BOOST_LAYERS || 1) * ov || 1));
+  }
+  return {ppc, maxppc: ppc * boost, deep, floor: price ? price * (1 - deep / 100) : 0};
+}
+function renderSimple(el, s) {
+  const d = S.draft;
+  const total = (+d.ACTIVE_CAPITAL || 0) + (+d.RESERVE_CAPITAL || 0);
+  S.style = S.style || localStorage.getItem("style") || "balanced";
+  const f = planFacts(d, s.price), dirty = Object.keys(d).some(k => String(d[k]) !== String(s.settings?.[k]));
+  el.innerHTML = `
+  <div class="card scard">
+    <div class="shead"><span class="sic">${ICON_SM.wallet}</span><h4>كم تريد أن تستثمر؟</h4></div>
+    <div class="bigstep"><button id="capDec">−</button><div class="num">$${nf(total, 0)}</div><button id="capInc">+</button></div>
+    <div class="snote" style="text-align:center">يقسمه البوت تلقائياً: <b class="num">$${nf(d.ACTIVE_CAPITAL, 0)}</b> للتداول و<b class="num">$${nf(d.RESERVE_CAPITAL, 0)}</b> احتياط للهبوط</div>
+  </div>
+  <div class="card scard">
+    <div class="shead"><span class="sic">${ICON_SM.cyc}</span><h4>أسلوب التداول</h4></div>
+    <div class="styles">${Object.entries(STYLES).map(([k, st]) => `
+      <button class="stylebtn ${S.style === k ? "on" : ""}" data-style="${k}"><b>${st.name}${k === "balanced" ? " ★" : ""}</b><small>${st.desc}</small></button>`).join("")}</div>
+  </div>
+  <div class="card scard plan">
+    <div class="shead"><span class="sic">${ICON_SM.shield}</span><h4>ماذا سيحدث؟</h4></div>
+    <ul>
+      <li>💰 كل دورة تربح حوالي <b class="num pos">$${nf(f.ppc, 2)}</b>${f.maxppc > f.ppc * 1.05 ? `، وفي السوق الهادئ حتى <b class="num pos">$${nf(f.maxppc, 2)}</b>` : ""}</li>
+      ${f.floor ? `<li>📉 يشتري عند الهبوط حتى سعر <b class="num">${nf(f.floor, pdec(s.price))}</b> (هبوط ${nf(f.deep, 0)}%)</li>` : `<li>📉 يغطي هبوطاً حتى ${nf(f.deep, 0)}%</li>`}
+      <li>🔁 إذا نزل السعر أكثر: لا يتوقف، بل يبيع ويشتري جزءاً من عملاته عند كل ارتداد</li>
+      <li>⏳ الخسارة تبقى عائمة (غير محققة) حتى يعود السعر</li>
+      <li>📈 الأرباح تُضاف طبقات تلقائياً فيكبر الربح مع الوقت</li>
+    </ul>
+  </div>
+  <button class="advbtn" id="toPro">الإعدادات التفصيلية (للمحترف) ←</button>
+  <div class="savebar ${dirty ? "" : "hidden"}"><button class="btn primary" id="saveBtn">حفظ وإرسال للبوت</button></div>`;
+  const setTotal = t => { t = Math.max(500, t); applyStyle(d, S.style, t); renderSettings(); };
+  $("#capDec").onclick = () => setTotal(total - 500);
+  $("#capInc").onclick = () => setTotal(total + 500);
+  el.querySelectorAll("[data-style]").forEach(b => b.onclick = () => {
+    S.style = b.dataset.style; localStorage.setItem("style", S.style); applyStyle(d, S.style, total); renderSettings(); });
+  $("#toPro").onclick = () => { S.pro = true; renderSettings(); window.scrollTo({top: 0}); };
+  $("#saveBtn") && ($("#saveBtn").onclick = saveSettings);
+}
+
 function renderSettings() {
   const s = S.status, el = $("#tab-set");
   if (!s) { el.innerHTML = `<div class="skeleton">—</div>`; return; }
   if (!S.draft) S.draft = {...(s.settings || {})};
+  if (!S.pro) return renderSimple(el, s);
   const d = S.draft, errs = (s.settings_ack && s.settings_ack.version === S.pendingVersion) ? (s.settings_ack.errors || {}) : {};
   const dirty = Object.keys(d).some(k => String(d[k]) !== String(s.settings?.[k]));
   const sw = (k) => `<label class="switch"><input type="checkbox" data-k="${k}" ${d[k] ? "checked" : ""}><i></i></label>`;
@@ -614,6 +694,7 @@ function renderSettings() {
   </div>`;
 
   el.innerHTML = `
+  <button class="advbtn" id="toSimple">→ العودة للإعدادات البسيطة</button>
   <div class="card sumcard" id="sumBox"></div>
   ${core}
   <button class="advbtn" id="advBtn">${S.showAdv ? "إخفاء الإعدادات المتقدمة ▴" : "الإعدادات المتقدمة ▾"}</button>
@@ -624,6 +705,7 @@ function renderSettings() {
   const allF = FIELDS.flatMap(g => g.items);
   const setVal = (k, v) => { d[k] = v; $(".savebar").classList.remove("hidden"); updateSummary(); };
   $("#advBtn").onclick = () => { S.showAdv = !S.showAdv; renderSettings(); };
+  $("#toSimple").onclick = () => { S.pro = false; renderSettings(); window.scrollTo({top: 0}); };
   el.querySelectorAll("input[data-k]").forEach(i => i.oninput = () => {
     const k = i.dataset.k;
     if (i.type === "checkbox") { d[k] = i.checked; renderSettings(); return; }
