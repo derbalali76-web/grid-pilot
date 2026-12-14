@@ -130,17 +130,19 @@ class LiveExchange:
     def place(self, side, price, qty, client_id):
         try:
             r = self.client.create_order(symbol=self.symbol, side=side, type="LIMIT_MAKER",
-                                         price=price, quantity=qty, newClientOrderId=client_id)
+                                         price=price, quantity=qty, newClientOrderId=client_id,
+                                         newOrderRespType="RESULT")
         except BinanceAPIException as e:
             msg = str(getattr(e, "message", e))
             raise OrderRejected(msg, would_take="immediately match" in msg.lower())
-        return {"orderId": int(r["orderId"]), "status": r["status"]}
+        # ردّ ACK لا يحوي status: الأمر وُضع فعلاً، فلا نرمي خطأ (كان يسبب أوامر مكررة غير مسجلة)
+        return {"orderId": int(r["orderId"]), "status": r.get("status", "NEW")}
 
     def cancel(self, order_id):
         """يعيد (الحالة، الكمية المنفذة)."""
         try:
             r = self.client.cancel_order(symbol=self.symbol, orderId=order_id)
-            return r["status"], D(r["executedQty"])
+            return r.get("status", "CANCELED"), D(r.get("executedQty", "0"))
         except BinanceAPIException as e:
             if getattr(e, "code", 0) == -2011:  # الأمر لم يعد مفتوحاً
                 o = self.get_order(order_id)
