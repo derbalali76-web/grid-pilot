@@ -1052,16 +1052,21 @@ class Engine:
                 fire = mid < trigger
             if fire:
                 target = inventory
+                lev = D(int(self.s.HEDGE_LEVERAGE))
+                need = inventory * mid / lev * D("1.1")
+                have = D(getattr(self.s, "HEDGE_MARGIN_USDT", 0) or 0) or None  # المبلغ المخصص في الإعدادات
                 try:
-                    ok, have, need = h.margin_ok(inventory * mid)
-                    if not ok and have is not None:
-                        # حماية جزئية بقدر الضمان المتاح بدل الفشل الكامل
-                        target = min(inventory, have / D("1.1") * D(int(self.s.HEDGE_LEVERAGE)) / mid)
-                        self.notify("danger", "رصيد Futures غير كافٍ لحماية كاملة",
-                                    f"المتاح {have:.0f} USDT والمطلوب حوالي {need:.0f} USDT. "
-                                    f"فتحت حماية جزئية ({target / inventory * 100:.0f}% من العملات). أضف USDT إلى Futures.", True)
+                    ok, bal, _ = h.margin_ok(inventory * mid)
+                    if bal is not None:  # الحقيقي: لا نتجاوز الرصيد الفعلي ولا المبلغ المحدد
+                        have = bal if have is None else min(have, bal)
                 except Exception as e:
                     log.warning("Margin check failed: %s", e)
+                if have is not None and have < need:
+                    # حماية جزئية بقدر الضمان المتاح بدل الفشل الكامل
+                    target = min(inventory, have / D("1.1") * lev / mid)
+                    self.notify("danger", "مبلغ Futures لا يكفي لحماية كاملة",
+                                f"المتاح {have:.0f} USDT والمطلوب حوالي {need:.0f} USDT. "
+                                f"فتحت حماية جزئية ({target / inventory * 100:.0f}% من العملات).", True)
                 if target <= 0:
                     return
                 try:

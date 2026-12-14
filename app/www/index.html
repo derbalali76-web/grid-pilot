@@ -486,8 +486,9 @@ const FIELDS = [
    note: "يفتح بيعاً على المكشوف بحجم عملاتك عند الخسارة المحددة، ويغلقه عند الارتداد.", items: [
     {k: "HEDGE_MAX_LOSS_PERCENT", t: "num", step: 0.5, min: 0, u: "%", label: "التفعيل عند خسارة", hint: "من رأس المال — الموصى به 1.5"},
     {k: "HEDGE_RELEASE_PERCENT", t: "num", step: 0.5, min: 0.5, u: "%", label: "الرفع عند ارتداد", hint: "الموصى به 4"},
-    {k: "HEDGE_LEVERAGE", t: "int", step: 1, min: 1, max: 5, u: "×", label: "الرافعة", hint: "5× ≈ 1,300 USDT في Futures"},
-  ]},
+    {k: "HEDGE_MARGIN_USDT", t: "num", step: 100, min: 0, u: "USDT", label: "المبلغ في Futures", hint: "ضعه في محفظة USDⓈ-M Futures قبل التداول الحقيقي"},
+    {k: "HEDGE_LEVERAGE", t: "int", step: 1, min: 1, max: 5, u: "×", label: "الرافعة"},
+  ], cover: true},
   {tab: "protect", g: "صيد الهبوط", icon: "cyc", toggle: "HUNT_ENABLED", needs: "HEDGE_ENABLED",
    note: "أثناء الحماية: يبيع جزءاً من العملات عند كل ارتداد ويعيد شراءه أرخص.", items: [
     {k: "HUNT_FRACTION", t: "int", step: 10, min: 10, max: 80, u: "%", label: "نسبة العملات للصيد"},
@@ -536,6 +537,7 @@ function renderSettings() {
       ${g.note ? `<div class="snote">${blocked ? "يتطلب تفعيل الحماية بالعقود أولاً." : g.note}</div>` : ""}
       ${on ? g.items.map(row).join("") : ""}
       ${g.calc ? `<div class="calc" id="calcBox"></div>` : ""}
+      ${g.cover && on ? `<div class="calc" id="coverBox"></div>` : ""}
     </div>`;
   }).join("");
 
@@ -554,9 +556,9 @@ function renderSettings() {
   ${cards}${modeCard}
   <div class="savebar ${dirty ? "" : "hidden"}"><button class="btn primary" id="saveBtn">حفظ وإرسال للبوت</button></div>`;
 
-  updateCalc();
+  updateCalc(); updateCover();
   const allF = FIELDS.flatMap(g => g.items);
-  const setVal = (k, v) => { d[k] = v; $(".savebar").classList.remove("hidden"); updateCalc(); };
+  const setVal = (k, v) => { d[k] = v; $(".savebar").classList.remove("hidden"); updateCalc(); updateCover(); };
   el.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { S.setTab = b.dataset.st; renderSettings(); window.scrollTo({top: 0}); });
   el.querySelectorAll("input[data-k]").forEach(i => i.oninput = () => {
     const k = i.dataset.k;
@@ -589,6 +591,16 @@ function updateCalc() {
   const ppc = ov * (+d.GRID_STEP_PERCENT || 0) / 100;
   const depth = (1 - Math.pow(1 - (+d.GRID_STEP_PERCENT || 0) / 100, +d.GRID_LAYERS || 0)) * 100;
   box.innerHTML = `<div>قيمة الصفقة<b class="num">$${nf(ov)}</b></div><div>ربح الدورة<b class="num">$${nf(ppc, 3)}</b></div>`;
+}
+function updateCover() {
+  const d = S.draft, box = $("#coverBox"); if (!d || !box) return;
+  const cap = (+d.HEDGE_MARGIN_USDT || 0) * (+d.HEDGE_LEVERAGE || 1) / 1.1;   // قيمة العملات التي يمكن حمايتها
+  const maxInv = +d.ACTIVE_CAPITAL || 0;
+  const pct = maxInv ? Math.min(100, cap / maxInv * 100) : 0;
+  const needFull = maxInv * 1.1 / (+d.HEDGE_LEVERAGE || 1);
+  box.innerHTML = `<div>يحمي عملات حتى<b class="num">$${nf(cap, 0)}</b></div>
+    <div>التغطية<b class="num" style="color:${pct >= 95 ? "var(--green)" : pct >= 60 ? "var(--gold2)" : "var(--red)"}">${nf(pct, 0)}%</b></div>
+    ${pct < 99 ? `<div style="flex-basis:100%">للحماية الكاملة: <b class="num" style="display:inline;font-size:14px">${nf(needFull, 0)} USDT</b></div>` : ""}`;
 }
 
 /* =====================================================================
@@ -756,7 +768,7 @@ const Demo = {
     const settings = {SYMBOL: "SOLFDUSD", ACTIVE_CAPITAL: 6000, RESERVE_CAPITAL: 2000, GRID_LAYERS: 30, GRID_STEP_PERCENT: .2,
       BOTTOM_STEP_PERCENT: .15, STUCK_DISTANCE_PERCENT: 10, COMPOUND_MODE: "SIZE", BOTTOM_LAYERS: 5, BOTTOM_RESERVE_PERCENT: 25,
       STUCK_EXIT_PROFIT_PERCENT: .2, OFFSET_MIN_APPLY: 1, COMPOUND_SIZE_MIN: 10, CANCEL_BUYS_ON_FEE_CHANGE: true, NOTIFY_EACH_CYCLE: false, CYCLE_SUMMARY_MINUTES: 60,
-      HEDGE_ENABLED: true, HEDGE_MAX_LOSS_PERCENT: 1.5, HEDGE_RELEASE_PERCENT: 4, HEDGE_TRIGGER_PERCENT: 3, HEDGE_LEVERAGE: 5,
+      HEDGE_ENABLED: true, HEDGE_MAX_LOSS_PERCENT: 1.5, HEDGE_RELEASE_PERCENT: 4, HEDGE_TRIGGER_PERCENT: 3, HEDGE_LEVERAGE: 5, HEDGE_MARGIN_USDT: 1300,
       HUNT_ENABLED: false, HUNT_FRACTION: 30, HUNT_STEP_PERCENT: 0.7,
       TREND_FILTER: true, TREND_MA_DAYS: 50, CRASH_GUARD: true, CRASH_DROP_PERCENT: 3, CRASH_WINDOW_MIN: 15, CRASH_PAUSE_MIN: 60, STUCK_STOP_LOSS_PERCENT: 0};
     this.st = {symbol: "SOLFDUSD", mode: "DRY", control: "RUNNING", base_asset: "SOL", quote_asset: "FDUSD", price, bid: price, ask: price + .01,
