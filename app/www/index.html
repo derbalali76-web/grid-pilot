@@ -393,9 +393,16 @@ function renderDash() {
       <div><b>درع الرسوم: ${s.fee.frozen ? "الشراء مجمّد" : "سليم"}</b><div class="muted">عمولة Maker: <span class="num">${feePct}</span></div></div>
     </div>
     ${guardsHtml(s.guards, s.hedge)}
+    ${(s.base_balance > 0 && (s.hedge?.on || s.stuck_count)) ? `<button class="btn ghost" id="recenterBtn" style="margin-top:12px">↻ إعادة التمركز حول السعر الحالي</button>` : ""}
     ${s.last_error ? `<div class="muted" style="margin-top:10px;color:var(--red)">آخر خطأ: <span class="num">${esc(s.last_error)}</span></div>` : ""}
   </div>`;
   el.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => onControl(b.dataset.cmd));
+  $("#recenterBtn") && ($("#recenterBtn").onclick = () => {
+    const net = (s.unrealized || 0) + (s.hedge?.pnl || 0);
+    modal({title: "إعادة التمركز", danger: true, confirm: "بيع وإعادة التمركز",
+      body: `سيبيع البوت كل العملات المحتجزة${s.hedge?.on ? " ويغلق عقد الحماية بنفس الوتيرة" : ""}، ثم يبني شبكة جديدة حول ${nf(s.price, pdec(s.price))} بكل رأس المال.<br><br>النتيجة الحالية التي ستصبح نهائية: <b class="num ${net >= 0 ? "pos" : "neg"}">${usd(net)}</b><br>استعمله حين تقتنع أن السعر استقر في مستوى جديد.`,
+      onOk: () => sendCommand("recenter")});
+  });
 }
 
 function guardsHtml(g, h) {
@@ -778,7 +785,7 @@ const Demo = {
       base_balance: 21.63, quote_balance: 4920, base_ratio: 38.5, fee: {maker: 0, frozen: false, checked_at: now / 1000},
       stuck: [{id: 4, buy: 158.92, sell: 159.24, qty: 1.18, offset: 6.1, dist: 11.85}, {id: 5, buy: 158.6, sell: 158.92, qty: 1.18, offset: 0, dist: 11.62}, {id: 6, buy: 158.28, sell: 158.6, qty: 1.18, offset: 0, dist: 11.4}],
       ladder: {}, history: hist, settings,
-      hedge: {enabled: true, on: false, qty: 0, pnl: 0},
+      hedge: {enabled: true, on: true, qty: 57.03, pnl: 888, hunt_cycles: 14, hunt_lots: 5},
       guards: {trend_on: true, trend_bearish: false, trend_ma: 138.4, crash_on: true, crash_until: 0, buys_blocked: false, stop_pct: 0, stop_exits: 0, stop_loss_total: 0}, settings_ack: {version: null, errors: {}}, allow_live_switch: false, last_error: "", server_time_ms: now};
     this.ladder();
     const lv = ["info", "success", "warning", "danger", "success"];
@@ -812,6 +819,7 @@ const Demo = {
     if (type === "pause") { s.control = "PAUSED"; return ok("إيقاف مؤقت: البيع مستمر والشراء متوقف"); }
     if (type === "stop") { s.control = "STOPPED"; s.open_buys = s.open_sells = 0; return ok("تم إلغاء كل الأوامر"); }
     if (type === "switch_mode") return bad("لا توجد مفاتيح Binance على الخادم");
+    if (type === "recenter") { return ok("بدأت إعادة التمركز (عرض تجريبي)"); }
     if (type === "reset_paper") { s.realized = 0; s.cycles = s.grid_cycles = s.bottom_cycles = 0; return ok("أُعيد ضبط المحاكاة"); }
     ok("تم (عرض تجريبي)");
   },

@@ -272,6 +272,10 @@ class Supervisor:
                 os.remove(self.engine.state_file)
             self.engine = self._make_engine()
             return "أُعيد ضبط المحاكاة"
+        if typ == "recenter":
+            msg = self.engine.manual_recenter()
+            self.engine.save_state()
+            return msg
         if typ == "check_fee":
             self.engine.check_fee(force=True)
             fee = self.engine.maker_fee

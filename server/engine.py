@@ -1139,7 +1139,7 @@ class Engine:
                         t.stopping = False
                 self.notify("success", "رفع الحماية",
                             f"عاد السعر إلى {mid:.2f}. أُغلق العقد (ربح/خسارة الحماية الإجمالية {h.total_pnl(mid):.2f}$).", True)
-            elif (not getattr(self.s, "HUNT_ENABLED", False) and inventory > 0
+            elif ((self.recentering or not getattr(self.s, "HUNT_ENABLED", False)) and inventory > 0
                   and h.qty > inventory * (ONE + (D("0.02") if self.recentering else D("0.1")))):
                 h.set_short(inventory, mid)  # تقليص الحماية حين تُباع عملات (لا تتجاوز ما نملكه)
         except Exception as e:
@@ -1168,6 +1168,31 @@ class Engine:
             n += 1
         if n:
             log.info("Hunt grid started: %d lots, %s coins (%.0f%% of holdings)", n, used, used / total * 100 if total else 0)
+
+    def manual_recenter(self):
+        """إعادة تمركز يدوية (من الهاتف): بيع كل العملات المحتجزة وإغلاق العقد بنفس الوتيرة، ثم شبكة جديدة حول السعر."""
+        if self.control != RUNNING:
+            raise ValueError("شغّل البوت أولاً")
+        holding = [t for t in self.trades if t.qty > 0]
+        if not holding:
+            raise ValueError("لا توجد عملات محتجزة — الشبكة متمركزة أصلاً")
+        for t in list(self.trades):  # صفقات الصيد التي تنتظر إعادة الشراء تعود طبقات عادية
+            if t.kind == "HUNT" and t.qty <= 0:
+                if t.status == BUY_OPEN and self._cancel(t) == "FILLED":
+                    continue
+                t.kind = "GRID"
+        for t in self.trades:
+            if t.qty > 0:
+                if t.kind == "HUNT":
+                    t.kind = "GRID"
+                t.stopping = True
+        if self.hedge_on:
+            self.recentering = True
+        mid = (self.bid + self.ask) / 2
+        qty = sum((t.qty for t in holding), ZERO)
+        self.notify("warning", "إعادة تمركز يدوية",
+                    f"بيع {qty} وإغلاق العقد تدريجياً ثم شبكة جديدة حول {mid:.2f}.", True)
+        return f"بدأت إعادة التمركز: بيع {len(holding)} صفقة ثم شبكة جديدة حول {mid:.2f}"
 
     def hunt_trail(self):
         """أوامر بيع الصيد تلاحق السعر نزولاً: كل ارتداد بنسبة الفارق من المستوى الحالي يُصطاد."""
