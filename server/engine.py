@@ -611,7 +611,9 @@ class Engine:
             tick_floor = D(3) * self.f.tick / closes[-1] if self.f else ZERO
             frac = D(str(getattr(self.s, "STEP_SIGMA_FRACTION", 0.5)))
             base = max(lo, tick_floor, atr * frac)
-            step = min(hi, base * (ONE + D(3) * er_eff))   # الشراء: يتسع مع قوة الاتجاه
+            th = D(str(getattr(self.s, "RANGE_ER_THRESHOLD", 0.3) or 0.3))
+            trend = max(ZERO, (er_eff - th) / (ONE - th))   # 0 في العرضي (لا تباعد)، 1 في الاتجاه الصافي
+            step = min(hi, base * (ONE + D(3) * trend))      # الشراء: يتسع فقط حين يبدأ اتجاه حقيقي
             self.dyn_sell_step = min(hi, base)              # البيع: يتبع التذبذب فقط
             self.regime_dir = "down" if closes[-1] < closes[0] else "up"
             self.regime_er = er_eff

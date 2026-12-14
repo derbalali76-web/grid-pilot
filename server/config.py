@@ -67,7 +67,7 @@ STUCK_STOP_LOSS_PERCENT = 0       # بيع الصفقة العالقة إذا ت
 ADAPTIVE_STEP = False             # الفارق = ATR الساعة × ATR_MULT بين الحدين
 ATR_HOURS = 24                    # عدد شموع الساعة لقياس التذبذب والاتجاه
 ATR_MULT = 0.5
-STEP_MIN_PERCENT = 0.15 # أصغر فارق (سوق هادئ)
+STEP_MIN_PERCENT = 0.12 # أصغر فارق (سوق هادئ)
 STEP_MAX_PERCENT = 1.5 # أكبر فارق (سوق عنيف أو هبوط باتجاه)
 ER_TREND_THRESHOLD = 0.5          # مؤشر الكفاءة: فوقه مع هبوط = اتجاه هابط → أقصى فارق
 RESPACE_ON_REGIME = True          # إعادة توزيع أوامر الشراء غير المنفذة عند تغير حالة السوق
