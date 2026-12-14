@@ -395,14 +395,14 @@ function renderDash() {
       <div><b>درع الرسوم: ${s.fee.frozen ? "الشراء مجمّد" : "سليم"}</b><div class="muted">عمولة Maker: <span class="num">${feePct}</span></div></div>
     </div>
     ${guardsHtml(s.guards, s.hedge)}
-    ${(s.base_balance > 0 && (s.hedge?.on || s.stuck_count)) ? `<button class="btn ghost" id="recenterBtn" style="margin-top:12px">↻ إعادة التمركز حول السعر الحالي</button>` : ""}
+    ${(s.base_balance > 0 && s.stuck_count) ? `<button class="btn ghost" id="recenterBtn" style="margin-top:12px">↻ إعادة التمركز حول السعر الحالي</button>` : ""}
     ${s.last_error ? `<div class="muted" style="margin-top:10px;color:var(--red)">آخر خطأ: <span class="num">${esc(s.last_error)}</span></div>` : ""}
   </div>`;
   el.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => onControl(b.dataset.cmd));
   $("#recenterBtn") && ($("#recenterBtn").onclick = () => {
-    const net = (s.unrealized || 0) + (s.hedge?.pnl || 0);
+    const net = (s.unrealized || 0);
     modal({title: "إعادة التمركز", danger: true, confirm: "بيع وإعادة التمركز",
-      body: `سيبيع البوت كل العملات المحتجزة${s.hedge?.on ? " ويغلق عقد الحماية بنفس الوتيرة" : ""}، ثم يبني شبكة جديدة حول ${nf(s.price, pdec(s.price))} بكل رأس المال.<br><br>النتيجة الحالية التي ستصبح نهائية: <b class="num ${net >= 0 ? "pos" : "neg"}">${usd(net)}</b><br>استعمله حين تقتنع أن السعر استقر في مستوى جديد.`,
+      body: `سيبيع البوت كل العملات المحتجزة، ثم يبني شبكة جديدة حول ${nf(s.price, pdec(s.price))} بكل رأس المال.<br><br>النتيجة الحالية التي ستصبح نهائية: <b class="num ${net >= 0 ? "pos" : "neg"}">${usd(net)}</b><br>استعمله حين تقتنع أن السعر استقر في مستوى جديد.`,
       onOk: () => sendCommand("recenter")});
   });
 }
@@ -424,12 +424,11 @@ function guardsHtml(g, h) {
   if (!g) return "";
   const items = [];
   if (h && h.rotating) items.push(`<b class="pos">تدوير العالق يعمل</b> (<span class="num">${h.hunt_cycles}</span> دورة)`);
-  if (h && h.enabled) items.push(h.on ? `<b class="neg">الحماية بالعقود مفعّلة</b> (بيع <span class="num">${nf(h.qty, 2)}</span>، النتيجة ${usd(h.pnl)}${h.hunt_lots ? `، صيد: ${h.hunt_cycles} دورة` : ""})` : `الحماية بالعقود جاهزة${h.pnl ? ` (المجموع ${usd(h.pnl)})` : ""}`);
   if (g.trend_on) items.push(g.trend_bearish ? `<b class="neg">الاتجاه هابط</b> (تحت متوسط <span class="num">${nf(g.trend_ma)}</span>)` : `الاتجاه سليم${g.trend_ma ? ` (المتوسط <span class="num">${nf(g.trend_ma)}</span>)` : ""}`);
   if (g.crash_on) items.push(Date.now() / 1000 < g.crash_until ? `<b class="neg">قاطع الانهيار مفعّل</b> حتى <span class="num">${new Date(g.crash_until * 1000).toLocaleTimeString("ar-DZ", {hour: "2-digit", minute: "2-digit"})}</span>` : "قاطع الانهيار جاهز");
   if (g.stop_pct > 0) items.push(`وقف خسارة ${g.stop_pct}% • نُفّذ ${g.stop_exits} مرة (${usd(-g.stop_loss_total)})`);
   if (!items.length) return `<div class="muted" style="margin-top:10px">الحمايات معطّلة — فعّلها من الإعدادات.</div>`;
-  const blocked = g.buys_blocked || (h && h.on);
+  const blocked = g.buys_blocked;
   return `<div class="fee ${blocked ? "bad" : ""}" style="margin-top:12px"><div class="shield">${I.shield}</div>
     <div><b>الحمايات: ${blocked ? "الشراء متوقف مؤقتاً" : "تعمل"}</b><div class="muted">${items.join(" • ")}</div></div></div>`;
 }
@@ -525,22 +524,21 @@ const FIELDS = [
   ]},
   {tab: "main", g: "موازنة العملات", icon: "wallet", toggle: "REBALANCE_ENABLED", needs: "SELL_GRID_ENABLED",
    needsNote: "يتطلب تفعيل جانب العملات أولاً.",
-   note: "في الصعود فقط، ومن الأرباح المحققة فقط: يعيد شراء العملات التي باعها الجانب ولم يستطع إعادتها.", items: [
+   note: "في الصعود فقط (فوق متوسط الاتجاه في تبويب الحماية)، ومن الأرباح المحققة فقط: يعيد شراء العملات التي باعها الجانب ولم يستطع إعادتها.", items: [
     {k: "REBALANCE_DRIFT_PERCENT", t: "int", step: 5, min: 2, max: 80, u: "%", label: "تبدأ عند نقص العملات بـ"},
-    {k: "TREND_MA_DAYS", t: "int", step: 5, min: 5, max: 200, u: "يوم", label: "متوسط الاتجاه", hint: "فوقه = صعود"},
   ]},
-  {tab: "protect", g: "الحماية بالعقود", icon: "shield", toggle: "HEDGE_ENABLED",
-   note: "يفتح بيعاً على المكشوف بحجم عملاتك عند الخسارة المحددة، ويغلقه عند الارتداد.", items: [
-    {k: "HEDGE_MAX_LOSS_PERCENT", t: "num", step: 0.5, min: 0, u: "%", label: "التفعيل عند خسارة", hint: "من رأس المال — الموصى به 1.5"},
-    {k: "HEDGE_RELEASE_PERCENT", t: "num", step: 0.5, min: 0.5, u: "%", label: "الرفع عند ارتداد", hint: "الموصى به 4"},
-    {k: "HEDGE_EXTRA_PERCENT", t: "int", step: 10, min: 0, max: 200, u: "%", label: "حماية زائدة (ربح من الهبوط)", hint: "0 = تجميد الخسارة فقط. 20% = يربح من استمرار الهبوط"},
-    {k: "HEDGE_MARGIN_USDT", t: "num", step: 100, min: 0, u: "USDT", label: "المبلغ في Futures", hint: "ضعه في محفظة USDⓈ-M Futures قبل التداول الحقيقي"},
-    {k: "HEDGE_LEVERAGE", t: "int", step: 1, min: 1, max: 5, u: "×", label: "الرافعة"},
-  ], cover: true},
-  {tab: "protect", g: "صيد الهبوط", icon: "cyc", toggle: "HUNT_ENABLED", needs: "HEDGE_ENABLED",
-   note: "أثناء الحماية: يبيع جزءاً من العملات عند كل ارتداد ويعيد شراءه أرخص.", items: [
-    {k: "HUNT_FRACTION", t: "int", step: 10, min: 10, max: 80, u: "%", label: "نسبة العملات للصيد"},
-    {k: "HUNT_STEP_PERCENT", t: "num", step: 0.1, min: 0.2, u: "%", label: "فارق الصيد"},
+  {tab: "protect", g: "فلتر الاتجاه", icon: "shield", toggle: "TREND_FILTER",
+   note: "لا شراء جديد في شبكة الشراء حين يكون السعر تحت متوسط الأيام المحددة (البيع يستمر).", items: [
+    {k: "TREND_MA_DAYS", t: "int", step: 5, min: 5, max: 200, u: "يوم", label: "متوسط الاتجاه", hint: "يُستعمل أيضاً للموازنة"},
+  ]},
+  {tab: "protect", g: "قاطع الانهيار", icon: "shield", toggle: "CRASH_GUARD",
+   note: "عند هبوط حاد خلال دقائق يتوقف الشراء مؤقتاً.", items: [
+    {k: "CRASH_DROP_PERCENT", t: "num", step: 0.5, min: 1, u: "%", label: "نسبة الهبوط"},
+    {k: "CRASH_WINDOW_MIN", t: "int", step: 5, min: 5, u: "د", label: "خلال"},
+    {k: "CRASH_PAUSE_MIN", t: "int", step: 15, min: 15, u: "د", label: "مدة الإيقاف"},
+  ]},
+  {tab: "protect", g: "وقف الخسارة للعالق", icon: "shield", items: [
+    {k: "STUCK_STOP_LOSS_PERCENT", t: "num", step: 1, min: 0, u: "%", label: "بيع الصفقة العالقة عند خسارة", hint: "0 = معطّل (انتظار الارتداد)"},
   ]},
   {tab: "more", g: "الإشعارات", icon: "bell", items: [
     {k: "CYCLE_SUMMARY_MINUTES", t: "int", step: 15, min: 0, u: "د", label: "ملخص الأرباح كل", hint: "0 = بدون ملخص"},
@@ -585,7 +583,6 @@ function renderSettings() {
       ${g.note ? `<div class="snote">${blocked ? (g.needsNote || "يتطلب تفعيل الحماية بالعقود أولاً.") : g.note}</div>` : ""}
       ${on ? g.items.map(row).join("") : ""}
       ${g.calc ? `<div class="calc" id="calcBox"></div>` : ""}
-      ${g.cover && on ? `<div class="calc" id="coverBox"></div>` : ""}
       ${g.reserveCalc ? `<div class="calc" id="resBox"></div>` : ""}
     </div>`;
   }).join("");
@@ -605,9 +602,9 @@ function renderSettings() {
   ${cards}${modeCard}
   <div class="savebar ${dirty ? "" : "hidden"}"><button class="btn primary" id="saveBtn">حفظ وإرسال للبوت</button></div>`;
 
-  updateCalc(); updateCover(); updateRes();
+  updateCalc(); updateRes();
   const allF = FIELDS.flatMap(g => g.items);
-  const setVal = (k, v) => { d[k] = v; $(".savebar").classList.remove("hidden"); updateCalc(); updateCover(); updateRes(); };
+  const setVal = (k, v) => { d[k] = v; $(".savebar").classList.remove("hidden"); updateCalc(); updateRes(); };
   el.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { S.setTab = b.dataset.st; renderSettings(); window.scrollTo({top: 0}); });
   el.querySelectorAll("input[data-k]").forEach(i => i.oninput = () => {
     const k = i.dataset.k;
@@ -654,16 +651,6 @@ function updateRes() {
   box.innerHTML = `<div>الشبكة تغطي هبوطاً<b class="num">${nf(mainDepth, 1)}%</b></div>
     <div>مع الاحتياط<b class="num">${nf(total, 1)}%</b></div>
     <div style="flex-basis:100%">صفقة الاحتياط <b class="num" style="display:inline;font-size:14px">$${nf(bl ? used / bl : 0)}</b> • المستعمل <b class="num" style="display:inline;font-size:14px">$${nf(used, 0)}</b></div>`;
-}
-function updateCover() {
-  const d = S.draft, box = $("#coverBox"); if (!d || !box) return;
-  const cap = (+d.HEDGE_MARGIN_USDT || 0) * (+d.HEDGE_LEVERAGE || 1) / 1.1;   // قيمة العملات التي يمكن حمايتها
-  const maxInv = (+d.ACTIVE_CAPITAL || 0) * (1 + (+d.HEDGE_EXTRA_PERCENT || 0) / 100);
-  const pct = maxInv ? Math.min(100, cap / maxInv * 100) : 0;
-  const needFull = maxInv * 1.1 / (+d.HEDGE_LEVERAGE || 1);
-  box.innerHTML = `<div>يحمي عملات حتى<b class="num">$${nf(cap, 0)}</b></div>
-    <div>التغطية<b class="num" style="color:${pct >= 95 ? "var(--green)" : pct >= 60 ? "var(--gold2)" : "var(--red)"}">${nf(pct, 0)}%</b></div>
-    ${pct < 99 ? `<div style="flex-basis:100%">للحماية الكاملة: <b class="num" style="display:inline;font-size:14px">${nf(needFull, 0)} USDT</b></div>` : ""}`;
 }
 
 /* =====================================================================
@@ -831,8 +818,6 @@ const Demo = {
     const settings = {SYMBOL: "SOLFDUSD", ACTIVE_CAPITAL: 6000, RESERVE_CAPITAL: 2000, GRID_LAYERS: 30, GRID_STEP_PERCENT: .2,
       BOTTOM_STEP_PERCENT: .15, STUCK_DISTANCE_PERCENT: 10, GRID_TIER_GROWTH: 1, COMPOUND_MODE: "SIZE", BOTTOM_LAYERS: 5, BOTTOM_RESERVE_PERCENT: 25,
       STUCK_EXIT_PROFIT_PERCENT: .2, OFFSET_MIN_APPLY: 1, COMPOUND_SIZE_MIN: 10, CANCEL_BUYS_ON_FEE_CHANGE: true, NOTIFY_EACH_CYCLE: false, CYCLE_SUMMARY_MINUTES: 60,
-      HEDGE_ENABLED: true, HEDGE_MAX_LOSS_PERCENT: 1.5, HEDGE_RELEASE_PERCENT: 4, HEDGE_TRIGGER_PERCENT: 3, HEDGE_LEVERAGE: 5, HEDGE_MARGIN_USDT: 1300, HEDGE_EXTRA_PERCENT: 0,
-      HUNT_ENABLED: false, HUNT_FRACTION: 30, HUNT_STEP_PERCENT: 0.7,
       ROTATE_ENABLED: true, ROTATE_FRACTION: 50, ROTATE_STEP_PERCENT: 0.5,
       SELL_GRID_ENABLED: true, SELL_GRID_CAPITAL: 5000, SELL_GRID_LAYERS: 0, SELL_GRID_STEP_PERCENT: 0, REBALANCE_ENABLED: true, REBALANCE_DRIFT_PERCENT: 15,
       TREND_FILTER: true, TREND_MA_DAYS: 50, CRASH_GUARD: true, CRASH_DROP_PERCENT: 3, CRASH_WINDOW_MIN: 15, CRASH_PAUSE_MIN: 60, STUCK_STOP_LOSS_PERCENT: 0};
@@ -844,7 +829,7 @@ const Demo = {
       stuck: [{id: 4, buy: 158.92, sell: 159.24, qty: 1.18, offset: 6.1, dist: 11.85}, {id: 5, buy: 158.6, sell: 158.92, qty: 1.18, offset: 0, dist: 11.62}, {id: 6, buy: 158.28, sell: 158.6, qty: 1.18, offset: 0, dist: 11.4}],
       ladder: {}, history: hist, settings,
       sell_grid: {enabled: true, layers: 30, coins: 31.4, cash: 640, start_coins: 35.1, coin_equiv: 35.9, cycles: 287, coin_gain: 0.82, rebalance: true, rebal_count: 2, rebal_spent: 18.4},
-      hedge: {enabled: true, on: true, qty: 57.03, pnl: 888, hunt_cycles: 14, hunt_lots: 5},
+      hedge: {enabled: false, on: false, qty: 0, pnl: 0, hunt_cycles: 214, hunt_lots: 6, rotating: true},
       guards: {trend_on: true, trend_bearish: false, trend_ma: 138.4, crash_on: true, crash_until: 0, buys_blocked: false, stop_pct: 0, stop_exits: 0, stop_loss_total: 0}, settings_ack: {version: null, errors: {}}, allow_live_switch: false, last_error: "", server_time_ms: now};
     this.ladder();
     const lv = ["info", "success", "warning", "danger", "success"];

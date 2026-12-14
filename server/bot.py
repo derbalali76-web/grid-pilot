@@ -76,14 +76,8 @@ EDITABLE = {
     "GRID_TIER_GROWTH": (float, 1, 1.5),
     "RESPACE_ON_REGIME": (bool, None, None),
     "RESPACE_CHANGE_RATIO": (float, 0.1, 5),
-    "HEDGE_ENABLED": (bool, None, None),
     "RECENTER_ENABLED": (bool, None, None),
     "RECENTER_AFTER_HOURS": (int, 1, 720),
-    "HEDGE_TRIGGER_PERCENT": (float, 0.5, 50),
-    "HEDGE_MAX_LOSS_PERCENT": (float, 0, 50),
-    "HEDGE_LEVERAGE": (int, 1, 5),
-    "HEDGE_MARGIN_USDT": (float, 0, 10_000_000),
-    "HEDGE_EXTRA_PERCENT": (float, 0, 200),
     "ROTATE_ENABLED": (bool, None, None),
     "ROTATE_FRACTION": (float, 5, 80),
     "ROTATE_STEP_PERCENT": (float, 0.2, 5),
@@ -93,10 +87,6 @@ EDITABLE = {
     "SELL_GRID_STEP_PERCENT": (float, 0, 20),
     "REBALANCE_ENABLED": (bool, None, None),
     "REBALANCE_DRIFT_PERCENT": (float, 2, 80),
-    "HUNT_ENABLED": (bool, None, None),
-    "HUNT_FRACTION": (float, 5, 80),
-    "HUNT_STEP_PERCENT": (float, 0.2, 5),
-    "HEDGE_RELEASE_PERCENT": (float, 0.1, 50),
 }
 
 
