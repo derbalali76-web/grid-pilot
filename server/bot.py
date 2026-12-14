@@ -437,7 +437,7 @@ class Supervisor:
         signal.signal(signal.SIGTERM, self._stop)
         mode = "DRY-RUN" if self.ctl["dry_run"] else "LIVE"
         self.notify("info", "البوت متصل", f"{self.settings.SYMBOL} • {mode} • {self.ctl['state']}"
-                    + (" • استُعيدت الحالة من النسخة الاحتياطية" if self.restored else ""), True)
+                    + (" • استُعيدت الحالة من النسخة الاحتياطية" if self.restored else ""), self.restored)  # لا إشعار عند كل تشغيل
         backoff = C.POLL_INTERVAL_SEC
         while self.running:
             try:
