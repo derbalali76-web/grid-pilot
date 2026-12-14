@@ -366,21 +366,23 @@ function renderDash() {
       <div class="shield">${I.shield}</div>
       <div><b>درع الرسوم: ${s.fee.frozen ? "الشراء مجمّد" : "سليم"}</b><div class="muted">عمولة Maker: <span class="num">${feePct}</span></div></div>
     </div>
-    ${guardsHtml(s.guards)}
+    ${guardsHtml(s.guards, s.hedge)}
     ${s.last_error ? `<div class="muted" style="margin-top:10px;color:var(--red)">آخر خطأ: <span class="num">${esc(s.last_error)}</span></div>` : ""}
   </div>`;
   el.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => onControl(b.dataset.cmd));
 }
 
-function guardsHtml(g) {
+function guardsHtml(g, h) {
   if (!g) return "";
   const items = [];
+  if (h && h.enabled) items.push(h.on ? `<b class="neg">الحماية بالعقود مفعّلة</b> (بيع <span class="num">${nf(h.qty, 2)}</span>، النتيجة ${usd(h.pnl)})` : `الحماية بالعقود جاهزة${h.pnl ? ` (المجموع ${usd(h.pnl)})` : ""}`);
   if (g.trend_on) items.push(g.trend_bearish ? `<b class="neg">الاتجاه هابط</b> (تحت متوسط <span class="num">${nf(g.trend_ma)}</span>)` : `الاتجاه سليم${g.trend_ma ? ` (المتوسط <span class="num">${nf(g.trend_ma)}</span>)` : ""}`);
   if (g.crash_on) items.push(Date.now() / 1000 < g.crash_until ? `<b class="neg">قاطع الانهيار مفعّل</b> حتى <span class="num">${new Date(g.crash_until * 1000).toLocaleTimeString("ar-DZ", {hour: "2-digit", minute: "2-digit"})}</span>` : "قاطع الانهيار جاهز");
   if (g.stop_pct > 0) items.push(`وقف خسارة ${g.stop_pct}% • نُفّذ ${g.stop_exits} مرة (${usd(-g.stop_loss_total)})`);
   if (!items.length) return `<div class="muted" style="margin-top:10px">الحمايات معطّلة — فعّلها من الإعدادات.</div>`;
-  return `<div class="fee ${g.buys_blocked ? "bad" : ""}" style="margin-top:12px"><div class="shield">${I.shield}</div>
-    <div><b>الحمايات: ${g.buys_blocked ? "الشراء متوقف مؤقتاً" : "تعمل"}</b><div class="muted">${items.join(" • ")}</div></div></div>`;
+  const blocked = g.buys_blocked || (h && h.on);
+  return `<div class="fee ${blocked ? "bad" : ""}" style="margin-top:12px"><div class="shield">${I.shield}</div>
+    <div><b>الحمايات: ${blocked ? "الشراء متوقف مؤقتاً" : "تعمل"}</b><div class="muted">${items.join(" • ")}</div></div></div>`;
 }
 
 function onControl(cmd) {
@@ -461,6 +463,12 @@ const FIELDS = [
   ]},
   {g: "الاستثمار التراكمي", items: [
     {k: "COMPOUND_MODE", t: "seg", opts: [["OFF", "إيقاف"], ["LAYERS", "طبقات"], ["SIZE", "حجم"]], label: "الوضع", hint: "طبقات: إضافة طبقة حماية لكل قيمة صفقة من الأرباح. حجم: تكبير قيمة الصفقة تدريجياً."},
+  ]},
+  {g: "الحماية بالعقود (Futures)", items: [
+    {k: "HEDGE_ENABLED", t: "bool", label: "تفعيل الحماية بالعقود", hint: "يفتح بيعاً على المكشوف بحجم العملات المملوكة فيجمّد الخسارة، ويغلقه عند ارتداد السعر."},
+    {k: "HEDGE_MAX_LOSS_PERCENT", t: "num", step: 0.5, label: "التفعيل عند خسارة (% من رأس المال)", hint: "الاختبار التاريخي: 1.5% أعطى أقل تراجع. 0 = التفعيل حسب عمق الشبكة."},
+    {k: "HEDGE_RELEASE_PERCENT", t: "num", step: 0.5, label: "رفع الحماية عند ارتداد (%)", hint: "هامش أكبر = تفعيلات ورسوم أقل. الموصى به 4%."},
+    {k: "HEDGE_TRIGGER_PERCENT", t: "num", step: 0.5, label: "مسافة التفعيل تحت أدنى طبقة (%)", hint: "تُستخدم فقط إذا كان حد الخسارة 0."},
   ]},
   {g: "الحمايات", items: [
     {k: "TREND_FILTER", t: "bool", label: "فلتر الاتجاه", hint: "يوقف الشراء ويلغي أوامره حين يكون السعر تحت المتوسط المتحرك، فيبقى الكاش محفوظاً في الهبوط الطويل."},
@@ -695,6 +703,7 @@ const Demo = {
     const settings = {SYMBOL: "SOLFDUSD", ACTIVE_CAPITAL: 6000, RESERVE_CAPITAL: 2000, GRID_LAYERS: 32, GRID_STEP_PERCENT: .2,
       BOTTOM_STEP_PERCENT: .15, STUCK_DISTANCE_PERCENT: 10, COMPOUND_MODE: "LAYERS", BOTTOM_LAYERS: 5, BOTTOM_RESERVE_PERCENT: 25,
       STUCK_EXIT_PROFIT_PERCENT: .2, OFFSET_MIN_APPLY: 1, COMPOUND_SIZE_MIN: 10, CANCEL_BUYS_ON_FEE_CHANGE: true, NOTIFY_EACH_CYCLE: false, CYCLE_SUMMARY_MINUTES: 60,
+      HEDGE_ENABLED: true, HEDGE_MAX_LOSS_PERCENT: 1.5, HEDGE_RELEASE_PERCENT: 4, HEDGE_TRIGGER_PERCENT: 3,
       TREND_FILTER: true, TREND_MA_DAYS: 50, CRASH_GUARD: true, CRASH_DROP_PERCENT: 3, CRASH_WINDOW_MIN: 15, CRASH_PAUSE_MIN: 60, STUCK_STOP_LOSS_PERCENT: 0};
     this.st = {symbol: "SOLFDUSD", mode: "DRY", control: "RUNNING", base_asset: "SOL", quote_asset: "FDUSD", price, bid: price, ask: price + .01,
       realized: p, cycles: 412, grid_cycles: 371, bottom_cycles: 41, bottom_profit_total: 17.6, offset_pool: 2.84, offset_used: 14.8,
@@ -703,6 +712,7 @@ const Demo = {
       base_balance: 21.63, quote_balance: 4920, base_ratio: 38.5, fee: {maker: 0, frozen: false, checked_at: now / 1000},
       stuck: [{id: 4, buy: 158.92, sell: 159.24, qty: 1.18, offset: 6.1, dist: 11.85}, {id: 5, buy: 158.6, sell: 158.92, qty: 1.18, offset: 0, dist: 11.62}, {id: 6, buy: 158.28, sell: 158.6, qty: 1.18, offset: 0, dist: 11.4}],
       ladder: {}, history: hist, settings,
+      hedge: {enabled: true, on: false, qty: 0, pnl: 0},
       guards: {trend_on: true, trend_bearish: false, trend_ma: 138.4, crash_on: true, crash_until: 0, buys_blocked: false, stop_pct: 0, stop_exits: 0, stop_loss_total: 0}, settings_ack: {version: null, errors: {}}, allow_live_switch: false, last_error: "", server_time_ms: now};
     this.ladder();
     const lv = ["info", "success", "warning", "danger", "success"];
