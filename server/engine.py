@@ -632,6 +632,12 @@ class Engine:
             base = max(lo, tick_floor, atr * frac)
             th = D(str(getattr(self.s, "RANGE_ER_THRESHOLD", 0.3) or 0.3))
             trend = max(ZERO, (er_eff - th) / (ONE - th))   # 0 في العرضي (لا تباعد)، 1 في الاتجاه الصافي
+            # هدوء شديد: تذبذب صغير وبلا اتجاه → أصغر فارق ممكن (أياً كان اليوم)
+            self.calm = bool(getattr(self.s, "CALM_ENABLED", False)
+                             and er_eff < D(str(getattr(self.s, "CALM_ER", 0.15)))
+                             and atr < D(str(getattr(self.s, "CALM_ATR_PERCENT", 0.5))) / HUNDRED)
+            if self.calm:
+                base = max(tick_floor, D(str(getattr(self.s, "CALM_STEP_PERCENT", 0.08))) / HUNDRED)
             step = min(hi, base * (ONE + D(3) * trend))      # الشراء: يتسع فقط حين يبدأ اتجاه حقيقي
             self.dyn_sell_step = min(hi, base)              # البيع: يتبع التذبذب فقط
             self.trend_strength = trend
@@ -662,6 +668,8 @@ class Engine:
     # ---------------- تكبير الطبقات القريبة في السوق العرضي ----------------
     def boost_budget(self):
         pct = D(getattr(self.s, "RANGE_BOOST_RESERVE_PERCENT", 50) or 0) / HUNDRED
+        if getattr(self, "calm", False):
+            pct = D(str(getattr(self.s, "CALM_RESERVE_PERCENT", 100))) / HUNDRED
         base = self.order_value("GRID")
         held = sum((max(ZERO, t.cost - base) for t in self.trades if t.kind == "GRID" and t.qty > 0), ZERO)
         return max(ZERO, (D(self.s.RESERVE_CAPITAL) - self.reserve_in_use) * pct - held)
@@ -709,6 +717,8 @@ class Engine:
         er = abs(closes[-1] - closes[0]) / path if path > 0 else ONE
         th = D(getattr(self.s, "RANGE_ER_THRESHOLD", 0.3) or 0.3)
         mx = max(ONE, D(getattr(self.s, "RANGE_BOOST_MAX", 5) or 1))
+        if getattr(self, "calm", False):
+            mx = max(mx, D(str(getattr(self.s, "CALM_BOOST_MAX", 20))))  # هدوء شديد: أقصى ما يسمح به الاحتياط
         layers = max(1, int(getattr(self.s, "RANGE_BOOST_LAYERS", 5) or 5))
         strength = min(ONE, max(ZERO, (th - er) / th))  # 0 = اتجاه، 1 = عرضي تماماً
         m = ONE + (mx - ONE) * strength

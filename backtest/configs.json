@@ -614,5 +614,44 @@
    "GRID_DIR_AWARE": true,
    "GRID_SELL_MAX": 2.0
   }
+ },
+ "Q1": {
+  "title": "هدوء شديد: فارق 0.08% + تكبير أقصى من الاحتياط",
+  "settings": {
+   "BOTTOM_ADAPTIVE": true,
+   "BOTTOM_SELL_UPTREND": true,
+   "BOTTOM_SELL_MIN": 0.12,
+   "BOTTOM_SELL_MAX": 2.0,
+   "CALM_ENABLED": true,
+   "CALM_STEP_PERCENT": 0.08,
+   "CALM_BOOST_MAX": 20,
+   "CALM_RESERVE_PERCENT": 100
+  }
+ },
+ "Q2": {
+  "title": "هدوء شديد: فارق 0.08% فقط",
+  "settings": {
+   "BOTTOM_ADAPTIVE": true,
+   "BOTTOM_SELL_UPTREND": true,
+   "BOTTOM_SELL_MIN": 0.12,
+   "BOTTOM_SELL_MAX": 2.0,
+   "CALM_ENABLED": true,
+   "CALM_STEP_PERCENT": 0.08,
+   "CALM_BOOST_MAX": 5,
+   "CALM_RESERVE_PERCENT": 80
+  }
+ },
+ "Q3": {
+  "title": "هدوء شديد: تكبير أقصى فقط (فارق 0.12%)",
+  "settings": {
+   "BOTTOM_ADAPTIVE": true,
+   "BOTTOM_SELL_UPTREND": true,
+   "BOTTOM_SELL_MIN": 0.12,
+   "BOTTOM_SELL_MAX": 2.0,
+   "CALM_ENABLED": true,
+   "CALM_STEP_PERCENT": 0.12,
+   "CALM_BOOST_MAX": 20,
+   "CALM_RESERVE_PERCENT": 100
+  }
  }
 }
