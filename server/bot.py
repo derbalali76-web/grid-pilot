@@ -166,6 +166,7 @@ class Supervisor:
                 self.ctl.update(json.load(fh))
         self.settings_ack = {"version": None, "errors": {}, "at": 0}
         self.cloud = None
+        self.restored, self.last_backup = False, 0.0
         self._init_cloud()
         threading.Thread(target=self._cloud_worker, daemon=True).start()
         self.engine = self._make_engine()
@@ -219,7 +220,35 @@ class Supervisor:
         urllib.request.urlopen(f"https://api.telegram.org/bot{C.TELEGRAM_BOT_TOKEN}/sendMessage", data=data, timeout=10)
 
     # ---------------- المحرك ----------------
+    def _backup_key(self):
+        return f"{self.settings.SYMBOL}_{'dry' if self.ctl['dry_run'] else 'live'}"
+
+    def _restore_if_missing(self):
+        """خادم جديد أو ملف حالة مفقود: نستعيد آخر نسخة احتياطية من Firebase."""
+        path = os.path.join(".", f"state_{self.settings.SYMBOL}_{'dry' if self.ctl['dry_run'] else 'live'}.json")
+        if os.path.exists(path) or not self.cloud:
+            return
+        try:
+            data = self.cloud.load_backup(self._backup_key())
+            if data:
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write(data)
+                log.warning("State restored from Firebase backup (%s)", self._backup_key())
+                self.restored = True
+        except Exception as e:
+            log.warning("Backup restore failed: %s", e)
+
+    def backup(self, force=False):
+        if not self.cloud or (not force and time.time() - self.last_backup < C.BACKUP_INTERVAL_SEC):
+            return
+        self.last_backup = time.time()
+        try:
+            self.cloud_call("backup_state", self._backup_key(), json.dumps(self.engine.state_dict()))
+        except Exception as e:
+            log.warning("Backup failed: %s", e)
+
     def _make_engine(self):
+        self._restore_if_missing()
         eng = E.Engine(self.settings.SYMBOL, self.ctl["dry_run"], self.settings, self.notify)
         eng.startup()
         eng.control = E.STOPPED
@@ -362,7 +391,8 @@ class Supervisor:
         signal.signal(signal.SIGINT, self._stop)
         signal.signal(signal.SIGTERM, self._stop)
         mode = "DRY-RUN" if self.ctl["dry_run"] else "LIVE"
-        self.notify("info", "البوت متصل", f"{self.settings.SYMBOL} • {mode} • {self.ctl['state']}", True)
+        self.notify("info", "البوت متصل", f"{self.settings.SYMBOL} • {mode} • {self.ctl['state']}"
+                    + (" • استُعيدت الحالة من النسخة الاحتياطية" if self.restored else ""), True)
         backoff = C.POLL_INTERVAL_SEC
         while self.running:
             try:
@@ -375,6 +405,7 @@ class Supervisor:
                 self.engine.step()
                 self.engine.save_state()
                 self.push_status()
+                self.backup()
                 self.cycle_summary()
                 if time.time() - self.last_dash >= C.DASHBOARD_INTERVAL_SEC:
                     self.last_dash = time.time()
@@ -391,6 +422,7 @@ class Supervisor:
             self._sleep(backoff)
         self.engine.save_state()
         self.push_status(force=True)
+        self.backup(force=True)
         time.sleep(2)  # إتاحة الوقت لإرسال آخر تحديث
         log.info("Bot stopped (orders on exchange were left as they are).")
 

@@ -97,6 +97,13 @@ class Cloud:
         except Exception as e:
             log.warning("ack failed: %s", e)
 
+    def backup_state(self, key, state_json):
+        self.root.collection("backup").document(key).set({"json": state_json, "at": int(time.time() * 1000)})
+
+    def load_backup(self, key):
+        doc = self.root.collection("backup").document(key).get()
+        return doc.to_dict().get("json") if doc.exists else None
+
     def add_event(self, level, title, body):
         self.root.collection("events").add(
             {"level": level, "title": title, "body": body, "ts": firestore.SERVER_TIMESTAMP})

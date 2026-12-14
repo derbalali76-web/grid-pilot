@@ -151,6 +151,8 @@ main{padding:4px 16px calc(96px + var(--safe-b));max-width:640px;margin:0 auto}
 .tiles b{display:block;font-size:17px;margin-top:4px}.tiles .bad{border-color:rgba(255,92,110,.5)}.tiles .bad b{color:var(--red)}
 .pool .phead{margin-bottom:8px;font-size:14px}.poolbtns.sm{margin-top:0}.poolbtns.sm button{padding:9px 4px;font-size:12px}
 .controls.sm{margin-bottom:4px}.controls.sm .cbtn{padding:10px 4px;font-size:13px}
+.days{display:grid;gap:8px}.day{display:grid;grid-template-columns:78px 1fr 70px 34px;align-items:center;gap:8px;font-size:12.5px}
+.day span{color:var(--mute)}.day i{display:block;height:8px;border-radius:99px;min-width:3px}.day b{text-align:left}.day small{color:var(--mute);text-align:left}
 .mpill{font-size:12.5px;font-weight:800;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);padding:4px 10px;border-radius:999px}
 .erbar{position:relative;height:8px;border-radius:99px;background:linear-gradient(to left,var(--green),var(--gold),var(--red))}
 .erbar i{position:absolute;top:-4px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(0,0,0,.4);margin-right:-8px}
@@ -565,6 +567,11 @@ function renderGrid() {
       <div><i style="background:var(--green)"></i>أوامر شراء</div><div><i style="background:var(--gold)"></i>أوامر بيع</div>
       <div><i style="background:var(--blue)"></i>شراء الاحتياط</div><div><i style="background:var(--violet)"></i>بيع الاحتياط</div></div></div>
   <div class="card"><h3>منحنى الأرباح <span class="num" style="color:var(--gold2)">${usd(s.realized + s.offset_pool)}</span></h3>${profitChart(s.history)}</div>
+  ${(s.daily || []).length ? `<div class="card"><h3>آخر الأيام</h3><div class="days">${(s.daily || []).slice(-7).reverse().map(([d, p, c]) => {
+      const dt = new Date(d * 864e5).toLocaleDateString("ar-DZ", {weekday: "short", day: "numeric", month: "numeric"});
+      const mx = Math.max(1, ...(s.daily || []).slice(-7).map(x => Math.abs(x[1])));
+      return `<div class="day"><span>${dt}</span><i style="width:${Math.abs(p) / mx * 100}%;background:${p >= 0 ? "var(--green)" : "var(--red)"}"></i><b class="num ${p >= 0 ? "pos" : "neg"}">${usd(p)}</b><small class="num">${c}</small></div>`;
+    }).join("")}</div></div>` : ""}
   <div class="card"><h3>الصفقات العالقة <span class="num">${s.stuck_count}</span></h3>
     ${stuck || `<div class="muted">لا توجد صفقات عالقة. ✓</div>`}
     ${s.stuck_count ? `<div class="muted" style="margin-top:10px;line-height:1.7">أرباح شبكة الاحتياط والتدوير (${usd(s.bottom_profit_total)}) تذهب إلى صندوق التخفيض، وتقرر من اللوحة: تخفيض العالق، أو ربح، أو طبقات جديدة.</div>` : ""}
@@ -955,7 +962,7 @@ const Demo = {
       stuck: [{id: 4, buy: 158.92, sell: 159.24, qty: 1.18, offset: 6.1, dist: 11.85}, {id: 5, buy: 158.6, sell: 158.92, qty: 1.18, offset: 0, dist: 11.62}, {id: 6, buy: 158.28, sell: 158.6, qty: 1.18, offset: 0, dist: 11.4}],
       ladder: {}, history: hist, settings,
       market: {state: "range", er: 0.12, sigma: 0.38, step: 0.19, mult: 2.07, lent: 1680, own: 0, free: 1120},
-      today_profit: 31.4, today_cycles: 58,
+      today_profit: 31.4, today_cycles: 58, daily: [[20430, 28.1, 61], [20431, 35.4, 77], [20432, 19.2, 40], [20433, 41.7, 90], [20434, 12.5, 26], [20435, 30.9, 66], [20436, 33.0, 71]],
       boost: {enabled: true, mult: 2.07, er: 0.12, value: 387.5, profit: 0.78},
       sell_grid: {enabled: true, layers: 30, coins: 31.4, cash: 640, start_coins: 35.1, coin_equiv: 35.9, cycles: 287, coin_gain: 0.82, rebalance: true, rebal_count: 2, rebal_spent: 18.4},
       hedge: {enabled: false, on: false, qty: 0, pnl: 0, hunt_cycles: 214, hunt_lots: 6, rotating: true},

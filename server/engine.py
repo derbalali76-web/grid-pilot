@@ -485,6 +485,9 @@ class Engine:
         self.boost_mult = D(st.get("boost_mult", "1"))
         self.regime_dir, self.regime_er = "up", ZERO
         self.day_key = st.get("day_key", "")
+        self.stable_blocked = st.get("stable_blocked", False)
+        self.stable_checked_at, self.stable_price = 0.0, None
+        self.daily_log = st.get("daily_log", [])
         self.day_start_realized = D(st.get("day_start_realized", "0"))
         self.day_start_cycles = st.get("day_start_cycles", 0)
         self.boost_info = st.get("boost_info", {})
@@ -501,7 +504,14 @@ class Engine:
         self.sg = st.get("sell_grid", {})  # جانب العملات (بيع ثم شراء)
 
     def save_state(self):
-        st = {
+        st = self.state_dict()
+        tmp = self.state_file + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(st, fh, indent=1)
+        os.replace(tmp, self.state_file)  # كتابة ذرّية: لا يتلف الملف عند انقطاع الكهرباء
+
+    def state_dict(self):
+        return {
             "symbol": self.symbol, "initialized": self.initialized,
             "next_trade_id": self.next_trade_id, "order_seq": self.order_seq,
             "trades": [t.to_dict() for t in self.trades],
@@ -527,12 +537,9 @@ class Engine:
             "dyn_step": None if self.dyn_step is None else str(self.dyn_step), "regime": self.regime,
             "hedge_trigger": None if self.hedge_trigger is None else str(self.hedge_trigger),
             "sell_grid": self.sg,
+            "stable_blocked": self.stable_blocked, "daily_log": self.daily_log[-60:],
             "saved_at": time.time(),
         }
-        tmp = self.state_file + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(st, fh, indent=1)
-        os.replace(tmp, self.state_file)  # كتابة ذرّية: لا يتلف الملف عند انقطاع الكهرباء
 
     def _build_exchange(self):
         s = self.s
@@ -731,11 +738,30 @@ class Engine:
     def can_buy(self):
         return self.control == RUNNING and not self.fee_frozen and not self.buys_blocked
 
+    def coin_ratio(self):
+        mid = (self.bid + self.ask) / 2
+        base, quote = self._balances()
+        eq = quote + base * mid
+        return (base * mid / eq) if eq > 0 else ZERO
+
+    def open_order_count(self):
+        return (sum(1 for t in self.trades if t.order_id is not None)
+                + sum(1 for sl in self.sg.get("slots", []) if sl.get("oid") is not None))
+
     def can_buy_trade(self, t):
-        """صفقات صيد الهبوط تشتري أثناء الحماية (المخاطرة مغطاة بالعقد)، الباقي يخضع للحمايات."""
+        """التدوير يعيد شراء ما باعه (لا يزيد التعرض)، والباقي يخضع للحمايات وسقف التعرض."""
+        if self.stable_blocked:
+            return False
         if t.kind == "HUNT":
             return self.control == RUNNING and not self.fee_frozen and (self.hedge_on or self.rotating)
-        return self.can_buy()
+        if not self.can_buy():
+            return False
+        cap = D(getattr(self.s, "MAX_COIN_PERCENT", 75) or 100) / HUNDRED
+        if cap < ONE and self.coin_ratio() >= cap:
+            return False  # سقف التعرض: لا تتحول كل الأموال إلى عملة
+        if self.open_order_count() >= int(getattr(self.s, "MAX_OPEN_ORDERS", 150) or 150):
+            return False  # حد أوامر المنصة: الأولوية لأوامر البيع
+        return True
 
     def can_sell(self):
         return self.control in (RUNNING, PAUSED)
@@ -1490,6 +1516,7 @@ class Engine:
             return
         self.check_fee()
         self.roll_day()
+        self.check_stable()
         self.sync_orders()
         self.update_regime()
         self.update_boost()
@@ -1757,6 +1784,33 @@ class Engine:
         self.sg_rebalance(mid)
         self.sg_place()
 
+    def check_stable(self):
+        """العملة المستقرة (FDUSD مثلاً) يجب أن تبقى قرب الدولار؛ إن ابتعدت يتوقف الشراء ويصلك تنبيه."""
+        quote = self.f.quote if self.f else ""
+        if quote in ("USDT", "") or Client is None or not isinstance(getattr(self.ex, "client", None), Client):
+            return
+        now = time.time()
+        if now - self.stable_checked_at < 300:
+            return
+        self.stable_checked_at = now
+        try:
+            t = self.ex.client.get_orderbook_ticker(symbol=f"{quote}USDT")
+            px = (D(t["bidPrice"]) + D(t["askPrice"])) / 2
+        except Exception as e:
+            log.warning("Stablecoin check failed: %s", e)
+            return
+        self.stable_price = px
+        dev = abs(px - ONE)
+        if not self.stable_blocked and dev > D(getattr(self.s, "STABLE_DEVIATION_PERCENT", 0.5)) / HUNDRED:
+            self.stable_blocked = True
+            for t in list(self.trades):
+                if t.status == BUY_OPEN and t in self.trades:
+                    self._cancel(t)
+            self.notify("danger", f"تنبيه {quote}", f"سعر {quote} = {px:.4f}$ (ابتعد عن الدولار). أُوقف الشراء، والبيع مستمر.", True)
+        elif self.stable_blocked and dev < D("0.003"):
+            self.stable_blocked = False
+            self.notify("success", f"{quote} عاد طبيعياً", f"السعر {px:.4f}$. استُؤنف الشراء.", True)
+
     def market_snapshot(self):
         """حالة السوق والأنظمة التلقائية للعرض في التطبيق."""
         er = float(self.regime_er or 0)
@@ -1783,6 +1837,21 @@ class Engine:
     def roll_day(self):
         key = str(int(time.time() // 86400))  # يوم UTC
         if key != self.day_key:
+            if self.day_key:
+                profit = float(self.realized - self.day_start_realized)
+                cycles = self.cycles - self.day_start_cycles
+                self.daily_log.append([int(self.day_key), round(profit, 2), cycles])
+                self.daily_log = self.daily_log[-60:]
+                m = self.market_snapshot()
+                names = {"range": "عرضي", "up": "صعود", "down": "هبوط", "deep": "هبوط عميق", "rotate": "تدوير", "recover": "تعافٍ"}
+                self.notify("success", "ملخص أمس",
+                            f"ربح {profit:.2f}$ • {cycles} دورة • عالق {sum(1 for t in self.trades if t.stuck)} • السوق: {names.get(m['state'], '')}", True)
+                if (int(key) + 3) % 7 == 0 and len(self.daily_log) >= 2:  # بداية أسبوع (الاثنين UTC)
+                    week = self.daily_log[-7:]
+                    tot = sum(x[1] for x in week)
+                    best = max(week, key=lambda x: x[1])
+                    self.notify("success", "ملخص الأسبوع",
+                                f"ربح {tot:.2f}$ في {len(week)} أيام • متوسط {tot / len(week):.2f}$ يومياً • أفضل يوم {best[1]:.2f}$", True)
             self.day_key, self.day_start_realized, self.day_start_cycles = key, self.realized, self.cycles
 
     def sg_snapshot(self, mid):
@@ -1853,6 +1922,8 @@ class Engine:
             "base_ratio": float(base_val / equity * HUNDRED) if equity > 0 else 0.0,
             "market": self.market_snapshot(),
             "today_profit": float(self.realized - self.day_start_realized), "today_cycles": self.cycles - self.day_start_cycles,
+            "daily": self.daily_log[-14:], "coin_ratio": float(self.coin_ratio() * 100) if self.f else 0.0,
+            "stable": {"blocked": self.stable_blocked, "price": None if self.stable_price is None else float(self.stable_price)},
             "boost": {"enabled": bool(getattr(self.s, "RANGE_BOOST_ENABLED", False)), **self.boost_info,
                       "mult": float(self.boost_mult), "value": float(self.order_value() * self.boost_mult),
                       "profit": float(self.order_value() * self.boost_mult * self.step_pct("GRID"))},
