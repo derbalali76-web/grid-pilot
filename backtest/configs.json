@@ -1208,5 +1208,35 @@
    "REBALANCE_ENABLED": true,
    "REBALANCE_DRIFT_PERCENT": 15
   }
+ },
+ "W5": {
+  "title": "فارق 0.5% (حوالي 1$ للدورة) + طبقات متسعة 8% بلا حماية",
+  "settings": {
+   "GRID_STEP_PERCENT": 0.5,
+   "GRID_TIER_GROWTH": 1.08
+  }
+ },
+ "W5H": {
+  "title": "فارق 0.5% + متسعة 8% + حماية بالعقود F3",
+  "settings": {
+   "GRID_STEP_PERCENT": 0.5,
+   "GRID_TIER_GROWTH": 1.08,
+   "HEDGE_ENABLED": true,
+   "HEDGE_MAX_LOSS_PERCENT": 1.5,
+   "HEDGE_RELEASE_PERCENT": 4,
+   "HEDGE_LEVERAGE": 5,
+   "HEDGE_MARGIN_USDT": 1300
+  }
+ },
+ "W5L": {
+  "title": "فارق 0.5% + متسعة 8% + حمايات Spot (متوسط 20، قاطع، وقف 15%)",
+  "settings": {
+   "GRID_STEP_PERCENT": 0.5,
+   "GRID_TIER_GROWTH": 1.08,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 20,
+   "CRASH_GUARD": true,
+   "STUCK_STOP_LOSS_PERCENT": 15
+  }
  }
 }
