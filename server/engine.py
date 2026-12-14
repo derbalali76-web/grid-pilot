@@ -357,6 +357,18 @@ class PaperHedge:
                 entry = ZERO
         self.st["qty"], self.st["entry"] = str(target), str(entry)
 
+    def protect(self, release_price):
+        self.st["stop_price"] = str(release_price)
+
+    def cancel_protect(self):
+        self.st.pop("stop_price", None)
+
+    def sync(self):
+        return None  # المحاكاة لا تتغير خارج البوت
+
+    def margin_ok(self, notional):
+        return True, None, None
+
     def unrealized(self, price):
         return (D(self.st["entry"]) - price) * self.qty
 
@@ -365,13 +377,30 @@ class PaperHedge:
 
 
 class LiveHedge(PaperHedge):
-    """عقد بيع حقيقي على Binance USDT-M (وضع One-way). تجريبي: يُختبر بمبالغ صغيرة أولاً."""
+    """عقد بيع حقيقي على Binance USDⓈ-M (وضع One-way، هامش معزول).
+    تجريبي: يجب اختباره بمبلغ صغير قبل الاعتماد عليه."""
 
-    def __init__(self, state, client, symbol, leverage, step):
+    def __init__(self, state, client, symbol, leverage):
         super().__init__(state)
-        self.client, self.symbol, self.step = client, symbol, step
+        self.client, self.symbol, self.leverage = client, symbol, int(leverage)
+        self.step, self.tick = D("0.01"), D("0.01")
         try:
-            client.futures_change_leverage(symbol=symbol, leverage=int(leverage))
+            for sym in client.futures_exchange_info()["symbols"]:
+                if sym["symbol"] == symbol:
+                    for f in sym["filters"]:
+                        if f["filterType"] == "LOT_SIZE":
+                            self.step = D(f["stepSize"])
+                        elif f["filterType"] == "PRICE_FILTER":
+                            self.tick = D(f["tickSize"])
+        except Exception as e:
+            log.warning("Hedge filters error: %s", e)
+        try:  # هامش معزول: لا يُمس إلا ضمان هذا العقد
+            client.futures_change_margin_type(symbol=symbol, marginType="ISOLATED")
+        except Exception as e:
+            if "No need to change" not in str(e):
+                log.warning("Hedge margin type: %s", e)
+        try:
+            client.futures_change_leverage(symbol=symbol, leverage=self.leverage)
         except Exception as e:
             log.warning("Hedge leverage set failed: %s", e)
 
@@ -386,6 +415,36 @@ class LiveHedge(PaperHedge):
         self.client.futures_create_order(symbol=self.symbol, side=side, type="MARKET",
                                          quantity=fmt(amount, self.step), **kw)
         super().set_short(target, price)
+
+    def protect(self, release_price):
+        """أمر أمان محفوظ عند Binance: يغلق العقد عند سعر الرفع حتى لو توقف البوت أو الخادم."""
+        self.cancel_protect()
+        stop = ceil_step(release_price, self.tick)
+        r = self.client.futures_create_order(symbol=self.symbol, side="BUY", type="STOP_MARKET",
+                                             stopPrice=fmt(stop, self.tick), closePosition="true",
+                                             workingType="MARK_PRICE")
+        self.st["stop_price"] = str(stop)
+        self.st["stop_id"] = r.get("orderId")
+
+    def cancel_protect(self):
+        try:
+            self.client.futures_cancel_all_open_orders(symbol=self.symbol)
+        except Exception as e:
+            log.warning("Cancel hedge stop: %s", e)
+        self.st.pop("stop_id", None)
+        self.st.pop("stop_price", None)
+
+    def sync(self):
+        """الكمية الفعلية المباعة على المكشوف في Binance (لاكتشاف تنفيذ أمر الأمان أثناء غياب البوت)."""
+        pos = self.client.futures_position_information(symbol=self.symbol)
+        amt = sum((D(p["positionAmt"]) for p in pos), ZERO)
+        return -amt if amt < 0 else ZERO
+
+    def margin_ok(self, notional):
+        bal = self.client.futures_account_balance()
+        usdt = next((D(b.get("availableBalance", b.get("balance", "0"))) for b in bal if b["asset"] == "USDT"), ZERO)
+        need = notional / D(self.leverage) * D("1.1")
+        return usdt >= need, usdt, need
 
 
 # ----------------------------------------------------------------------
@@ -938,7 +997,7 @@ class Engine:
                 self.hedge = PaperHedge(self.hedge_state)
             else:
                 self.hedge = LiveHedge(self.hedge_state, self.ex.client, self.s.HEDGE_SYMBOL,
-                                       self.s.HEDGE_LEVERAGE, D(self.s.HEDGE_QTY_STEP))
+                                       self.s.HEDGE_LEVERAGE)
         return self.hedge
 
     def manage_hedge(self, mid):
@@ -965,19 +1024,52 @@ class Engine:
                 trigger = min(slots) * (ONE - D(self.s.HEDGE_TRIGGER_PERCENT) / HUNDRED)
                 fire = mid < trigger
             if fire:
+                target = inventory
                 try:
-                    h.set_short(inventory, mid)
+                    ok, have, need = h.margin_ok(inventory * mid)
+                    if not ok and have is not None:
+                        # حماية جزئية بقدر الضمان المتاح بدل الفشل الكامل
+                        target = min(inventory, have / D("1.1") * D(int(self.s.HEDGE_LEVERAGE)) / mid)
+                        self.notify("danger", "رصيد Futures غير كافٍ لحماية كاملة",
+                                    f"المتاح {have:.0f} USDT والمطلوب حوالي {need:.0f} USDT. "
+                                    f"فتحت حماية جزئية ({target / inventory * 100:.0f}% من العملات). أضف USDT إلى Futures.", True)
+                except Exception as e:
+                    log.warning("Margin check failed: %s", e)
+                if target <= 0:
+                    return
+                try:
+                    h.set_short(target, mid)
                 except Exception as e:
                     self.last_error = f"HEDGE open: {e}"
                     log.error(self.last_error)
                     return
                 self.hedge_on, self.hedge_trigger = True, trigger
                 self.hedge_opened_at = time.time()
+                release = trigger * (ONE + D(self.s.HEDGE_RELEASE_PERCENT) / HUNDRED)
+                try:
+                    h.protect(release)
+                except Exception as e:
+                    self.last_error = f"HEDGE stop: {e}"
+                    self.notify("danger", "تعذّر وضع أمر الأمان على Binance",
+                                f"العقد مفتوح لكن دون أمر إغلاق تلقائي عند {release:.2f}. البوت سيغلقه بنفسه ما دام يعمل. ({e})", True)
                 self.notify("danger", "تفعيل الحماية بالعقود",
                             f"السعر {mid:.2f} كسر أسفل الشبكة. بيع على المكشوف {inventory} لتجميد الخسارة.", True)
             return
         # الحماية مفعّلة
         release = self.hedge_trigger * (ONE + D(self.s.HEDGE_RELEASE_PERCENT) / HUNDRED)
+        try:
+            actual = h.sync()
+        except Exception as e:
+            actual = None
+            log.warning("Hedge sync failed: %s", e)
+        if actual is not None and actual == 0 and h.qty > 0:
+            # أُغلق العقد على Binance (أمر الأمان نُفّذ أثناء غياب البوت، أو إغلاق يدوي)
+            PaperHedge.set_short(h, ZERO, release)
+            h.cancel_protect()
+            self.hedge_on, self.recentering = False, False
+            self.notify("info", "أُغلق عقد الحماية على Binance",
+                        f"نُفّذ أمر الأمان عند حوالي {release:.2f}. البوت يستأنف العمل.", True)
+            return
         hours = float(getattr(self.s, "RECENTER_AFTER_HOURS", 0) or 0)
         if (getattr(self.s, "RECENTER_ENABLED", False) and hours > 0 and not self.recentering
                 and time.time() - self.hedge_opened_at >= hours * 3600):
@@ -991,6 +1083,7 @@ class Engine:
         if self.recentering and inventory <= 0:
             try:
                 h.set_short(ZERO, mid)
+                h.cancel_protect()
             except Exception as e:
                 self.last_error = f"HEDGE close: {e}"
                 log.error(self.last_error)
@@ -1004,6 +1097,7 @@ class Engine:
         try:
             if mid > release or not getattr(self.s, "HEDGE_ENABLED", False):
                 h.set_short(ZERO, mid)
+                h.cancel_protect()
                 self.hedge_on = False
                 if self.recentering:  # السعر عاد: نلغي إعادة التمركز ونترك ما لم يُبع
                     self.recentering = False
@@ -1011,8 +1105,8 @@ class Engine:
                         t.stopping = False
                 self.notify("success", "رفع الحماية",
                             f"عاد السعر إلى {mid:.2f}. أُغلق العقد (ربح/خسارة الحماية الإجمالية {h.total_pnl(mid):.2f}$).", True)
-            elif inventory > 0 and abs(h.qty - inventory) > inventory * (D("0.02") if self.recentering else D("0.1")):
-                h.set_short(inventory, mid)  # مطابقة حجم الحماية مع المخزون
+            elif inventory > 0 and h.qty > inventory * (ONE + (D("0.02") if self.recentering else D("0.1"))):
+                h.set_short(inventory, mid)  # تقليص الحماية حين تُباع عملات (لا تتجاوز ما نملكه)
         except Exception as e:
             self.last_error = f"HEDGE adjust: {e}"
             log.error(self.last_error)

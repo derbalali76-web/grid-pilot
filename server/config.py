@@ -82,8 +82,7 @@ HEDGE_RELEASE_PERCENT = 2.0       # العودة فوق خط التفعيل به
 RECENTER_ENABLED = False          # إذا بقيت الحماية طويلاً: بيع العملات + إغلاق العقد + شبكة جديدة حول السعر
 RECENTER_AFTER_HOURS = 72
 HEDGE_SYMBOL = "SOLUSDT"          # العقد الدائم المستخدم للحماية
-HEDGE_LEVERAGE = 2
-HEDGE_QTY_STEP = "0.01"
+HEDGE_LEVERAGE = 5                # ضع ~1,300 USDT في محفظة USDⓈ-M Futures (هامش معزول + أمر أمان عند الرفع)
 
 # التنفيذ
 MAX_REPRICE_ATTEMPTS = 6          # محاولات إعادة تسعير أمر LIMIT_MAKER المرفوض (بفارق Tick)

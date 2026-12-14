@@ -81,6 +81,7 @@ EDITABLE = {
     "RECENTER_AFTER_HOURS": (int, 1, 720),
     "HEDGE_TRIGGER_PERCENT": (float, 0.5, 50),
     "HEDGE_MAX_LOSS_PERCENT": (float, 0, 50),
+    "HEDGE_LEVERAGE": (int, 1, 5),
     "HEDGE_RELEASE_PERCENT": (float, 0.1, 50),
 }
 
