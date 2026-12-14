@@ -375,7 +375,7 @@ function renderDash() {
 function guardsHtml(g, h) {
   if (!g) return "";
   const items = [];
-  if (h && h.enabled) items.push(h.on ? `<b class="neg">الحماية بالعقود مفعّلة</b> (بيع <span class="num">${nf(h.qty, 2)}</span>، النتيجة ${usd(h.pnl)})` : `الحماية بالعقود جاهزة${h.pnl ? ` (المجموع ${usd(h.pnl)})` : ""}`);
+  if (h && h.enabled) items.push(h.on ? `<b class="neg">الحماية بالعقود مفعّلة</b> (بيع <span class="num">${nf(h.qty, 2)}</span>، النتيجة ${usd(h.pnl)}${h.hunt_lots ? `، صيد: ${h.hunt_cycles} دورة` : ""})` : `الحماية بالعقود جاهزة${h.pnl ? ` (المجموع ${usd(h.pnl)})` : ""}`);
   if (g.trend_on) items.push(g.trend_bearish ? `<b class="neg">الاتجاه هابط</b> (تحت متوسط <span class="num">${nf(g.trend_ma)}</span>)` : `الاتجاه سليم${g.trend_ma ? ` (المتوسط <span class="num">${nf(g.trend_ma)}</span>)` : ""}`);
   if (g.crash_on) items.push(Date.now() / 1000 < g.crash_until ? `<b class="neg">قاطع الانهيار مفعّل</b> حتى <span class="num">${new Date(g.crash_until * 1000).toLocaleTimeString("ar-DZ", {hour: "2-digit", minute: "2-digit"})}</span>` : "قاطع الانهيار جاهز");
   if (g.stop_pct > 0) items.push(`وقف خسارة ${g.stop_pct}% • نُفّذ ${g.stop_exits} مرة (${usd(-g.stop_loss_total)})`);
@@ -470,6 +470,9 @@ const FIELDS = [
     {k: "HEDGE_RELEASE_PERCENT", t: "num", step: 0.5, label: "رفع الحماية عند ارتداد (%)", hint: "هامش أكبر = تفعيلات ورسوم أقل. الموصى به 4%."},
     {k: "HEDGE_LEVERAGE", t: "int", step: 1, label: "رافعة عقد الحماية", hint: "الضمان المطلوب في Futures ≈ قيمة العملات ÷ الرافعة. أمر أمان على Binance يغلق العقد عند الرفع حتى لو توقف البوت."},
     {k: "HEDGE_TRIGGER_PERCENT", t: "num", step: 0.5, label: "مسافة التفعيل تحت أدنى طبقة (%)", hint: "تُستخدم فقط إذا كان حد الخسارة 0."},
+    {k: "HUNT_ENABLED", t: "bool", label: "صيد الهبوط أثناء الحماية", hint: "يتداول جزءاً من العملات المحمية: يبيع عند كل ارتداد ويعيد الشراء أرخص (Spot بعمولة صفر)."},
+    {k: "HUNT_FRACTION", t: "int", step: 10, label: "نسبة العملات للصيد (%)"},
+    {k: "HUNT_STEP_PERCENT", t: "num", step: 0.1, label: "فارق الصيد (%)"},
   ]},
   {g: "الحمايات", items: [
     {k: "TREND_FILTER", t: "bool", label: "فلتر الاتجاه", hint: "يوقف الشراء ويلغي أوامره حين يكون السعر تحت المتوسط المتحرك، فيبقى الكاش محفوظاً في الهبوط الطويل."},

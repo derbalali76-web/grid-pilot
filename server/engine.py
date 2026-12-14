@@ -552,6 +552,7 @@ class Engine:
         self.recentering = st.get("recentering", False)
         self.recenters = st.get("recenters", 0)
         self.pending_respace = False
+        self.hunt_cycles = st.get("hunt_cycles", 0)
         self.dyn_step = D(st["dyn_step"]) if st.get("dyn_step") else None
         self.regime = st.get("regime", {})
         self.regime_checked_at = 0.0
@@ -580,6 +581,7 @@ class Engine:
             "stop_exits": self.stop_exits, "stop_loss_total": str(self.stop_loss_total),
             "hedge": self.hedge_state, "hedge_on": self.hedge_on,
             "hedge_opened_at": self.hedge_opened_at, "recentering": self.recentering, "recenters": self.recenters,
+            "hunt_cycles": self.hunt_cycles,
             "dyn_step": None if self.dyn_step is None else str(self.dyn_step), "regime": self.regime,
             "hedge_trigger": None if self.hedge_trigger is None else str(self.hedge_trigger),
             "saved_at": time.time(),
@@ -603,6 +605,8 @@ class Engine:
 
     # ---------------- مساعدات ----------------
     def step_pct(self, kind):
+        if kind == "HUNT":
+            return D(getattr(self.s, "HUNT_STEP_PERCENT", 0.7)) / HUNDRED
         if kind == "GRID" and getattr(self.s, "ADAPTIVE_STEP", False) and self.dyn_step is not None:
             return self.dyn_step
         return D(self.s.GRID_STEP_PERCENT if kind == "GRID" else self.s.BOTTOM_STEP_PERCENT) / HUNDRED
@@ -674,6 +678,12 @@ class Engine:
     def can_buy(self):
         return self.control == RUNNING and not self.fee_frozen and not self.buys_blocked
 
+    def can_buy_trade(self, t):
+        """صفقات صيد الهبوط تشتري أثناء الحماية (المخاطرة مغطاة بالعقد)، الباقي يخضع للحمايات."""
+        if t.kind == "HUNT":
+            return self.control == RUNNING and not self.fee_frozen and self.hedge_on
+        return self.can_buy()
+
     def can_sell(self):
         return self.control in (RUNNING, PAUSED)
 
@@ -689,7 +699,7 @@ class Engine:
     # ---------------- وضع الأوامر ----------------
     def place_buy(self, t):
         t.status = BUY_PENDING
-        if not self.can_buy():
+        if not self.can_buy_trade(t):
             return False
         f = self.f
         price = floor_step(t.buy_price, f.tick)
@@ -852,6 +862,23 @@ class Engine:
         self.stuck_alerted.discard(t.id)
         if t.fragment or (t.kind == "BOTTOM" and (t.winding or not self.any_stuck())):
             self.trades.remove(t)
+            return
+        if t.kind == "HUNT":
+            self.hunt_cycles += 1
+            sold_qty_total = sold_qty
+            t.qty = t.cost = t.offset = ZERO
+            t.stuck = False
+            if self.hedge_on:  # نعيد شراء نفس الكمية أرخص بفارق الصيد
+                t.buy_price = floor_step(sell_price * (ONE - self.step_pct("HUNT")), self.f.tick)
+                t.order_value = sold_qty_total * t.buy_price
+                t.sell_price = ZERO
+                self.place_buy(t)
+            else:
+                t.kind = "GRID"
+                t.sell_price = ZERO
+                t.order_value = self.order_value("GRID")
+                t.buy_price = self.free_level("GRID", self.bid)
+                self.place_buy(t)
             return
         t.qty = t.cost = t.offset = t.sell_price = ZERO
         t.stuck = False
@@ -1045,6 +1072,7 @@ class Engine:
                     return
                 self.hedge_on, self.hedge_trigger = True, trigger
                 self.hedge_opened_at = time.time()
+                self.start_hunt(mid)
                 release = trigger * (ONE + D(self.s.HEDGE_RELEASE_PERCENT) / HUNDRED)
                 try:
                     h.protect(release)
@@ -1099,17 +1127,71 @@ class Engine:
                 h.set_short(ZERO, mid)
                 h.cancel_protect()
                 self.hedge_on = False
+                self.stop_hunt()
                 if self.recentering:  # السعر عاد: نلغي إعادة التمركز ونترك ما لم يُبع
                     self.recentering = False
                     for t in self.trades:
                         t.stopping = False
                 self.notify("success", "رفع الحماية",
                             f"عاد السعر إلى {mid:.2f}. أُغلق العقد (ربح/خسارة الحماية الإجمالية {h.total_pnl(mid):.2f}$).", True)
-            elif inventory > 0 and h.qty > inventory * (ONE + (D("0.02") if self.recentering else D("0.1"))):
+            elif (not getattr(self.s, "HUNT_ENABLED", False) and inventory > 0
+                  and h.qty > inventory * (ONE + (D("0.02") if self.recentering else D("0.1")))):
                 h.set_short(inventory, mid)  # تقليص الحماية حين تُباع عملات (لا تتجاوز ما نملكه)
         except Exception as e:
             self.last_error = f"HEDGE adjust: {e}"
             log.error(self.last_error)
+
+    def start_hunt(self, mid):
+        """شبكة صيد الهبوط: جزء من العملات المحمية يُتداول أثناء الحماية (بيع في الارتداد، شراء في الهبوط)."""
+        if not getattr(self.s, "HUNT_ENABLED", False):
+            return
+        holdings = sorted([t for t in self.trades if t.qty > 0 and t.kind in ("GRID", "BOTTOM") and not t.stopping],
+                          key=lambda x: x.buy_price)
+        total = sum((t.qty for t in holdings), ZERO)
+        budget, used, n = total * D(self.s.HUNT_FRACTION) / HUNDRED, ZERO, 0
+        for t in holdings:
+            if used + t.qty > budget:
+                continue
+            if t.status == SELL_OPEN and self._cancel(t) == "FILLED":
+                continue
+            if t not in self.trades or t.qty <= 0:
+                continue
+            t.kind, t.stuck, t.fragment = "HUNT", False, False
+            t.sell_price = ceil_step(mid * (ONE + self.step_pct("HUNT")), self.f.tick)
+            self.place_sell(t)
+            used += t.qty
+            n += 1
+        if n:
+            log.info("Hunt grid started: %d lots, %s coins (%.0f%% of holdings)", n, used, used / total * 100 if total else 0)
+
+    def hunt_trail(self):
+        """أوامر بيع الصيد تلاحق السعر نزولاً: كل ارتداد بنسبة الفارق من المستوى الحالي يُصطاد."""
+        if not self.hedge_on or not self.can_sell():
+            return
+        step = self.step_pct("HUNT")
+        target = ceil_step(self.bid * (ONE + step), self.f.tick)
+        for t in list(self.trades):
+            if t.kind == "HUNT" and t.status == SELL_OPEN and t.sell_price > target * (ONE + step):
+                if self._cancel(t) == "FILLED" or t not in self.trades:
+                    continue
+                t.sell_price = target
+                self.place_sell(t)
+
+    def stop_hunt(self):
+        for t in list(self.trades):
+            if t.kind != "HUNT" or t not in self.trades:
+                continue
+            if t.qty > 0:  # نملك العملة: تعود صفقة شبكة عادية بهدف بيع عادي
+                if t.status == SELL_OPEN and self._cancel(t) == "FILLED":
+                    continue
+                t.kind = "GRID"
+                t.sell_price = ceil_step(t.buy_price * (ONE + self.step_pct("GRID")), self.f.tick)
+                self.place_sell(t)
+            else:  # بِعنا ولم نعد الشراء: تصبح طبقة شراء عادية
+                if t.status == BUY_OPEN and self._cancel(t) == "FILLED":
+                    continue
+                t.kind = "GRID"
+                t.order_value = self.order_value("GRID")
 
     def hedge_pnl(self, mid):
         return self._get_hedge().total_pnl(mid) if (self.hedge or self.hedge_state) else ZERO
@@ -1345,7 +1427,7 @@ class Engine:
                 break
             if t not in self.trades:
                 continue
-            if t.status == BUY_PENDING and self.can_buy():
+            if t.status == BUY_PENDING and self.can_buy_trade(t):
                 if t.buy_price >= self.bid:  # طبقة قديمة فوق السعر → تُعاد تحته بدل الشراء بسعر السوق
                     t.buy_price = self.free_level(t.kind, self.bid)
                     t.order_value = self.order_value(t.kind)
@@ -1368,6 +1450,7 @@ class Engine:
         self.update_regime()
         self.manage_hedge(mid)
         self.update_guards(mid)
+        self.hunt_trail()
         if self.pending_respace and self.can_buy():
             self.pending_respace = False
             self.respace_buys()
@@ -1442,7 +1525,9 @@ class Engine:
                       "qty": float(self.hedge.qty) if self.hedge else 0.0,
                       "pnl": float(self.hedge_pnl(mid)) if self.hedge_state else 0.0,
                       "trigger": None if self.hedge_trigger is None else float(self.hedge_trigger),
-                      "recentering": self.recentering, "recenters": self.recenters},
+                      "recentering": self.recentering, "recenters": self.recenters,
+                      "hunt_cycles": self.hunt_cycles,
+                      "hunt_lots": sum(1 for t in self.trades if t.kind == "HUNT")},
             "guards": {"trend_on": bool(getattr(self.s, "TREND_FILTER", False)),
                        "trend_bearish": self.trend_bearish,
                        "trend_ma": None if self.trend_ma is None else float(self.trend_ma),
