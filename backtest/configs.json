@@ -846,5 +846,60 @@
    "HUNT_FRACTION": 50,
    "HUNT_STEP_PERCENT": 0.7
   }
+ },
+ "SG50": {
+  "title": "قلب الشبكة: تحت متوسط 50 → شبكة بيع Futures (بلا وقف)",
+  "settings": {
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 50,
+   "TREND_BAND_PERCENT": 2,
+   "BT_SG": true,
+   "BT_SG_MA_DAYS": 50,
+   "BT_SG_BAND": 2
+  }
+ },
+ "SGS8": {
+  "title": "قلب الشبكة متوسط 50 + وقف عند ارتداد 8% من القاع",
+  "settings": {
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 50,
+   "TREND_BAND_PERCENT": 2,
+   "BT_SG": true,
+   "BT_SG_MA_DAYS": 50,
+   "BT_SG_BAND": 2,
+   "BT_SG_STOP": 8
+  }
+ },
+ "SGS12": {
+  "title": "قلب الشبكة متوسط 50 + وقف 12%",
+  "settings": {
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 50,
+   "TREND_BAND_PERCENT": 2,
+   "BT_SG": true,
+   "BT_SG_MA_DAYS": 50,
+   "BT_SG_BAND": 2,
+   "BT_SG_STOP": 12
+  }
+ },
+ "SG100S10": {
+  "title": "قلب الشبكة متوسط 100 + وقف 10%",
+  "settings": {
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 100,
+   "TREND_BAND_PERCENT": 2,
+   "BT_SG": true,
+   "BT_SG_MA_DAYS": 100,
+   "BT_SG_BAND": 2,
+   "BT_SG_STOP": 10
+  }
+ },
+ "TF50": {
+  "title": "مرجع: فلتر الاتجاه 50 فقط (Spot لا يشتري تحت المتوسط)",
+  "settings": {
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 50,
+   "TREND_BAND_PERCENT": 2
+  }
  }
 }

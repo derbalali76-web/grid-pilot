@@ -30,6 +30,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "server"))
 import config as C  # noqa: E402
 import engine as E  # noqa: E402
 import hedge_tp  # noqa: E402,F401  تجربة جني ربح العقد (اختبار فقط)
+import short_grid  # noqa: E402,F401  تجربة قلب الشبكة حسب الاتجاه (اختبار فقط)
 
 logging.getLogger("engine").setLevel(logging.ERROR)
 
@@ -242,6 +243,8 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
         "extra_layers": eng.extra_layers,
         "hedge_pnl": round(hedge_pnl, 2), "hedge_opens": eng.hedge_state.get("opens", 0),
         "hedge_fees": round(float(eng.hedge_state.get("fees", 0)), 2), "recenters": eng.recenters,
+        **({"sg_pnl": round(float(eng._sg.pnl(E.D(last_price))), 2), "sg_cycles": eng._sg.cycles, "sg_switches": eng._sg.switches, "sg_stops": eng._sg.stops,
+            "sg_fees": round(float(eng._sg.fees), 2), "sg_max_notional": round(float(eng._sg.max_notional), 0)} if "_sg" in eng.__dict__ else {}),
         "tp_closes": eng.__dict__.get("_tp", {}).get("closes", 0), "tp_reopens": eng.__dict__.get("_tp", {}).get("reopens", 0), "hunt_cycles": eng.hunt_cycles,
         "stop_exits": eng.stop_exits, "stop_loss_total": round(float(eng.stop_loss_total), 2),
         "final_coin_pct": round(float(base) * last_price / eq * 100, 1) if eq else 0,
