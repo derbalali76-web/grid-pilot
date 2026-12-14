@@ -316,6 +316,8 @@ class Supervisor:
                 os.remove(self.engine.state_file)
             self.engine = self._make_engine()
             return "أُعيد ضبط المحاكاة"
+        if typ == "check_binance":
+            return self.check_binance()
         if typ == "pool":
             msg = self.engine.pool_action(str((p or {}).get("action", "")).upper())
             self.engine.save_state()
@@ -357,6 +359,49 @@ class Supervisor:
             self.notify("info", "تحديث الإعدادات", "، ".join(f"{k}={v}" for k, v in changed.items()), False)
         if errors:
             log.warning("Settings rejected: %s", errors)
+
+    def check_binance(self):
+        """فحص الربط مع Binance قبل التداول الحقيقي: كل سطر ✅ أو ❌ مع السبب."""
+        from binance.client import Client
+        out = []
+        ok = lambda c, t: out.append(("✅ " if c else "❌ ") + t)
+        pub = Client(None, None)
+        try:
+            diff = abs(pub.get_server_time()["serverTime"] - int(time.time() * 1000))
+            ok(diff < 1000, f"توقيت الخادم: فرق {diff} ملّي ثانية" + ("" if diff < 1000 else " (يجب أقل من 1000)"))
+        except Exception as e:
+            ok(False, f"الاتصال بـ Binance: {e}")
+        if not (C.API_KEY and C.API_SECRET):
+            out.append("❌ لا توجد مفاتيح API على الخادم (ملف .env)")
+            return "\n".join(out)
+        cl = Client(C.API_KEY, C.API_SECRET)
+        try:
+            acc = cl.get_account()
+            ok(True, "المفتاح صالح")
+            ok(bool(acc.get("canTrade")) and "SPOT" in (acc.get("permissions") or ["SPOT"]), "صلاحية التداول Spot")
+            sym = self.settings.SYMBOL
+            info = pub.get_symbol_info(sym) or {}
+            quote = info.get("quoteAsset", "FDUSD")
+            bal = sum(float(b["free"]) + float(b["locked"]) for b in acc["balances"] if b["asset"] == quote)
+            need = float(self.settings.ACTIVE_CAPITAL) + float(self.settings.RESERVE_CAPITAL)
+            ok(bal >= need * 0.98, f"الرصيد {bal:,.2f} {quote} (المطلوب {need:,.0f})")
+        except Exception as e:
+            ok(False, f"المفتاح أو الحساب: {e}")
+            return "\n".join(out)
+        try:
+            perm = cl.get_account_api_permissions()
+            ok(not perm.get("enableWithdrawals"), "السحب معطّل" if not perm.get("enableWithdrawals") else "السحب مفعّل — عطّله فوراً")
+            ok(bool(perm.get("ipRestrict")), "المفتاح مقيّد بعنوان IP" if perm.get("ipRestrict") else "المفتاح غير مقيّد بعنوان IP")
+            ok(not perm.get("enableFutures"), "Futures معطّل" if not perm.get("enableFutures") else "Futures مفعّل — عطّله (البوت Spot فقط)")
+        except Exception as e:
+            ok(False, f"قراءة صلاحيات المفتاح: {e}")
+        try:
+            fee = cl.get_trade_fee(symbol=self.settings.SYMBOL)
+            mk = float(fee[0]["makerCommission"]) if fee else None
+            ok(mk == 0, f"رسوم Maker على {self.settings.SYMBOL}: {mk * 100:.3f}%" if mk is not None else "تعذّر قراءة الرسوم")
+        except Exception as e:
+            ok(False, f"الرسوم: {e}")
+        return "\n".join(out)
 
     # ---------------- الحالة ----------------
     def push_status(self, force=False):

@@ -719,6 +719,7 @@ function renderSettings() {
   const modeCard = S.setTab !== "general" ? "" : `
   <div class="card scard">
     <div class="shead"><h4>وضع التشغيل</h4><span class="chip ${live ? "live" : "dry"}">${live ? "حقيقي" : "محاكاة"}</span></div>
+    <button class="btn ghost" id="checkBn" style="margin-bottom:10px">فحص الربط مع Binance</button>
     <div class="snote">${stopped ? "البوت متوقف، يمكنك تبديل الوضع." : "أوقف البوت إيقافاً كاملاً لتبديل الوضع."}</div>
     ${live ? `<button class="btn ghost" id="toDry" ${stopped ? "" : "disabled"}>التبديل إلى المحاكاة</button>`
            : `<button class="btn danger" id="toLive" ${stopped && s.allow_live_switch ? "" : "disabled"}>التبديل إلى التداول الحقيقي</button>
@@ -759,6 +760,7 @@ function renderSettings() {
   $("#toLive") && ($("#toLive").onclick = () => modal({title: "⚠ التداول الحقيقي", danger: true, requireText: "LIVE", confirm: "تفعيل الحقيقي",
     body: "سيستخدم البوت أموالك الحقيقية على Binance. تأكد أنك جرّبت المحاكاة بما يكفي، وأن مفتاح API مقيّد بعنوان IP الخادم ولا يملك صلاحية السحب.",
     onOk: () => sendCommand("switch_mode", {dry_run: false})}));
+  $("#checkBn") && ($("#checkBn").onclick = () => sendCommand("check_binance"));
   $("#toDry") && ($("#toDry").onclick = () => sendCommand("switch_mode", {dry_run: true}));
   $("#resetPaper") && ($("#resetPaper").onclick = () => modal({title: "إعادة ضبط المحاكاة", body: "ستُحذف كل صفقات وأرباح المحاكاة ويبدأ الرصيد الافتراضي من جديد.", danger: true, confirm: "إعادة الضبط", onOk: () => sendCommand("reset_paper")}));
 }
@@ -844,6 +846,7 @@ async function sendCommand(type, payload = {}) {
     const unsub = fb.fs.onSnapshot(ref, snap => {
       const d = snap.data(); if (!d || d.status === "pending") return;
       clearTimeout(timer); unsub();
+      if (type === "check_binance" && d.message) return modal({title: "فحص الربط مع Binance", body: esc(d.message).replace(/\n/g, "<br>"), confirm: "حسناً", onOk: () => {}});
       toast(d.message || (d.status === "done" ? "تم" : "رُفض الأمر"), d.status === "done" ? "ok" : "bad");
     });
   } catch (e) { toast("فشل الإرسال: " + e.message, "bad"); }
@@ -999,6 +1002,7 @@ const Demo = {
     if (type === "pause") { s.control = "PAUSED"; return ok("إيقاف مؤقت: البيع مستمر والشراء متوقف"); }
     if (type === "stop") { s.control = "STOPPED"; s.open_buys = s.open_sells = 0; return ok("تم إلغاء كل الأوامر"); }
     if (type === "switch_mode") return bad("لا توجد مفاتيح Binance على الخادم");
+    if (type === "check_binance") return setTimeout(() => modal({title: "فحص الربط مع Binance", body: "✅ توقيت الخادم: فرق 42 ملّي ثانية<br>❌ لا توجد مفاتيح API على الخادم (ملف .env)", confirm: "حسناً", onOk: () => {}}), 500);
     if (type === "recenter") { return ok("بدأت إعادة التمركز (عرض تجريبي)"); }
     if (type === "reset_paper") { s.realized = 0; s.cycles = s.grid_cycles = s.bottom_cycles = 0; return ok("أُعيد ضبط المحاكاة"); }
     ok("تم (عرض تجريبي)");
