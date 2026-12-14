@@ -946,5 +946,44 @@
    "CRASH_GUARD": true,
    "STUCK_STOP_LOSS_PERCENT": 15
   }
+ },
+ "S5": {
+  "title": "Spot: 6000 + احتياط 4000 (مال الفيوتشرز للاحتياط) + متوسط 50",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 4000,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 50,
+   "TREND_BAND_PERCENT": 2
+  }
+ },
+ "S6": {
+  "title": "Spot: 7000 + احتياط 3000 (مال الفيوتشرز للشبكة) + متوسط 50",
+  "settings": {
+   "ACTIVE_CAPITAL": 7000,
+   "RESERVE_CAPITAL": 3000,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 50,
+   "TREND_BAND_PERCENT": 2
+  }
+ },
+ "S7": {
+  "title": "Spot: 6000/4000 + متوسط 50 + قاطع انهيار + وقف 15%",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 4000,
+   "TREND_FILTER": true,
+   "TREND_MA_DAYS": 50,
+   "TREND_BAND_PERCENT": 2,
+   "CRASH_GUARD": true,
+   "STUCK_STOP_LOSS_PERCENT": 15
+  }
+ },
+ "S8": {
+  "title": "Spot: 6000/4000 بلا حماية (مرجع)",
+  "settings": {
+   "ACTIVE_CAPITAL": 6000,
+   "RESERVE_CAPITAL": 4000
+  }
  }
 }
