@@ -98,6 +98,11 @@ EDITABLE = {
 }
 
 
+# ما يغيّره المستخدم من الهاتف فقط؛ كل ما عداه تلقائي ويُؤخذ من config.py
+USER_KEYS = {"SYMBOL", "ACTIVE_CAPITAL", "RESERVE_CAPITAL", "GRID_LAYERS", "COMPOUND_MODE", "POOL_POLICY",
+             "CYCLE_SUMMARY_MINUTES", "NOTIFY_EACH_CYCLE"}
+
+
 class Settings:
     """القيم من config.py، ثم settings_override.json، ثم ما يرسله الهاتف."""
 
@@ -118,7 +123,7 @@ class Settings:
     def validate(self, incoming):
         clean, errors = {}, {}
         for k, (typ, lo, hi) in EDITABLE.items():
-            if k not in incoming or incoming[k] is None:
+            if k not in USER_KEYS or k not in incoming or incoming[k] is None:
                 continue
             v = incoming[k]
             try:
@@ -132,6 +137,8 @@ class Settings:
                         raise ValueError(f"خارج النطاق ({lo} – {hi})")
                 if k == "SYMBOL" and not re.fullmatch(r"[A-Z0-9]{5,20}", v):
                     raise ValueError("اسم زوج غير صالح")
+                if k == "POOL_POLICY" and v not in ("STUCK", "PROFIT", "LAYERS", "MANUAL"):
+                    raise ValueError("القيم المسموحة: STUCK / PROFIT / LAYERS / MANUAL")
                 if k == "COMPOUND_MODE" and v not in ("OFF", "LAYERS", "SIZE"):
                     raise ValueError("القيم المسموحة: OFF / LAYERS / SIZE")
                 clean[k] = v
