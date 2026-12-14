@@ -549,5 +549,21 @@
    "BOTTOM_ADAPTIVE": true,
    "BOTTOM_SELL_MIN": 1.0
   }
+ },
+ "K3": {
+  "title": "متكيّف + بيع ثابت 0.12%",
+  "settings": {
+   "BOTTOM_ADAPTIVE": true,
+   "BOTTOM_SELL_FIXED": true,
+   "BOTTOM_SELL_MIN": 0.12
+  }
+ },
+ "K4": {
+  "title": "متكيّف + بيع ثابت 0.3%",
+  "settings": {
+   "BOTTOM_ADAPTIVE": true,
+   "BOTTOM_SELL_FIXED": true,
+   "BOTTOM_SELL_MIN": 0.3
+  }
  }
 }
