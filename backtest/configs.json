@@ -757,5 +757,24 @@
    "GRID_SELL_MAX": 2.0,
    "GRID_SELL_TRAIL": true
   }
+ },
+ "CURGT2": {
+  "title": "الحالي + G2 + بيع متحرك حول السعر",
+  "settings": {
+   "GRID_LAYERS": 20,
+   "GRID_DIR_AWARE": true,
+   "GRID_SELL_MAX": 2.0,
+   "GRID_SELL_TRAIL": true
+  }
+ },
+ "G2T2": {
+  "title": "G2 + بيع متحرك حول السعر (بدون طبقات ذكية)",
+  "settings": {
+   "GRID_LAYERS": 20,
+   "SMART_LAYERS": false,
+   "GRID_DIR_AWARE": true,
+   "GRID_SELL_MAX": 2.0,
+   "GRID_SELL_TRAIL": true
+  }
  }
 }

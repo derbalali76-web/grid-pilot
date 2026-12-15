@@ -711,10 +711,15 @@ class Engine:
         base = self.dyn_sell_step or D(str(self.s.STEP_MIN_PERCENT)) / HUNDRED
         up = getattr(self, "regime_dir", "") == "up" and (getattr(self, "trend_strength", ZERO) or ZERO) > 0
         moved = 0
+        # في العرضي لا نحرك إلا الأوامر البعيدة عن السعر (بعد صعود سابق)، لا الأوامر العادية القريبة
         for t in [x for x in self.trades if x.kind == "GRID" and x.status == SELL_OPEN and not x.stuck and x.qty > 0]:
-            floor_t = ceil_step(t.buy_price * (ONE + self.sell_pct("GRID")), f.tick)
-            target = max(floor_t, ceil_step(mid * (ONE + base), f.tick)) if up else floor_t
+            # الهدف حول السعر الحالي (لا تحت سعر الشراء + أدنى ربح): في الصعود بفارق أوسع يتبع قوة الاتجاه،
+            # وفي العرضي بأدنى ربح فوق ما يدور عليه السعر — أمر Maker دائماً (بلا رسوم Taker)
+            floor_t = ceil_step(t.buy_price * (ONE + base), f.tick)
+            target = max(floor_t, ceil_step(mid * (ONE + self.sell_pct("GRID")), f.tick), ceil_step(self.ask, f.tick))
             if abs(target - t.sell_price) <= max(f.tick * 2, t.sell_price * base / 2):
+                continue
+            if not up and target > t.sell_price:      # في العرضي: لا نطارد السعر صعوداً، نُنزل فقط الأهداف البعيدة
                 continue
             if self._cancel(t) == "FILLED" or t.qty <= 0 or t not in self.trades:
                 continue
