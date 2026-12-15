@@ -613,6 +613,34 @@ class Engine:
         g = D(getattr(self.s, "GRID_TIER_GROWTH", 1) or 1)
         return self.step_pct("GRID") * (g ** max(0, depth - 1))
 
+    def track_settle(self):
+        now = time.time()
+        w = getattr(self, "settle_window", None)
+        if w is None:
+            w = self.settle_window = deque()
+        mid = (self.bid + self.ask) / 2
+        if not w or now - w[-1][0] >= 20:
+            w.append((now, mid))
+        horizon = float(getattr(self.s, "SETTLE_MINUTES", 30)) * 60
+        while w and w[0][0] < now - horizon - 60:
+            w.popleft()
+
+    def settled(self):
+        """هل السعر مستقر (نطاق ضيق) منذ SETTLE_MINUTES دون تنفيذ أي شراء، ولا هبوط سريع؟"""
+        if not getattr(self.s, "SETTLE_ENABLED", False):
+            return False
+        now = time.time()
+        horizon = float(getattr(self.s, "SETTLE_MINUTES", 30)) * 60
+        w = getattr(self, "settle_window", None)
+        if not w or now - w[0][0] < horizon or now < getattr(self, "fast_until", 0):
+            return False
+        if now - getattr(self, "last_buy_fill", 0) < horizon:
+            return False
+        ps = [p for t, p in w if t >= now - horizon]
+        hi_p, lo_p = max(ps), min(ps)
+        self._settle_range = (hi_p - lo_p) / lo_p
+        return self._settle_range <= D(str(getattr(self.s, "SETTLE_RANGE_PERCENT", 0.8))) / HUNDRED
+
     def long_down(self):
         """هل السعر تحت متوسط آخر LONG_HOURS ساعة (اتجاه هابط طويل)؟ يُحدَّث كل ساعة."""
         now = time.time()
@@ -670,6 +698,11 @@ class Engine:
                              and atr < D(str(getattr(self.s, "CALM_ATR_PERCENT", 0.5))) / HUNDRED)
             if self.calm:
                 base = max(tick_floor, D(str(getattr(self.s, "CALM_STEP_PERCENT", 0.08))) / HUNDRED)
+            if trend > 0 and self.settled():
+                # استقرار بعد هبوط: السعر يتذبذب في نطاق ضيق منذ 30 دقيقة دون لمس أي أمر شراء → نعامله كعرضي
+                log.info("Settled after move: range %.2f%% in %d min — buys move closer", float(self._settle_range * 100), int(getattr(self.s, "SETTLE_MINUTES", 30)))
+                trend = ZERO
+                self.pending_respace = True
             step = min(hi, base * (ONE + D(3) * trend))      # الشراء: يتسع فقط حين يبدأ اتجاه حقيقي
             self.dyn_sell_step = min(hi, base)              # البيع: يتبع التذبذب فقط
             self.trend_strength = trend
@@ -1089,6 +1122,7 @@ class Engine:
             t.sell_price = ceil_step(price * (ONE + self.sell_pct(t.kind)), self.f.tick)
             t.status = SELL_PENDING
             log.info("BUY  filled #%s %s @ %s → sell @ %s", t.id, qty, price, t.sell_price)
+            self.last_buy_fill = time.time()
             self.place_sell(t)
         elif t.status == SELL_OPEN:
             t.status = SELL_PENDING
@@ -1804,6 +1838,7 @@ class Engine:
         self.check_stable()
         self.sync_orders()
         self.update_regime()
+        self.track_settle()
         self.update_boost()
         self.manage_hedge(mid)
         self.update_guards(mid)
