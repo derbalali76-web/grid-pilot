@@ -730,5 +730,32 @@
    "GRID_LAYERS": 20,
    "SMART_LAYERS": false
   }
+ },
+ "CURG": {
+  "title": "الحالي + شبكة ذكية بالاتجاه (G2)",
+  "settings": {
+   "GRID_LAYERS": 20,
+   "GRID_DIR_AWARE": true,
+   "GRID_SELL_MAX": 2.0
+  }
+ },
+ "CURGT": {
+  "title": "الحالي + G2 + بيع متحرك",
+  "settings": {
+   "GRID_LAYERS": 20,
+   "GRID_DIR_AWARE": true,
+   "GRID_SELL_MAX": 2.0,
+   "GRID_SELL_TRAIL": true
+  }
+ },
+ "G2T": {
+  "title": "G2 + بيع متحرك (بدون طبقات ذكية)",
+  "settings": {
+   "GRID_LAYERS": 20,
+   "SMART_LAYERS": false,
+   "GRID_DIR_AWARE": true,
+   "GRID_SELL_MAX": 2.0,
+   "GRID_SELL_TRAIL": true
+  }
  }
 }

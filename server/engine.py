@@ -690,6 +690,7 @@ class Engine:
                        "state": "trend_down" if trend_down else ("calm" if step <= lo else "active")}
         if prev is not None and abs(step - prev) / prev > D("0.5"):
             log.info("Adaptive step %.3f%% → %.3f%% (ATR %.2f%%, ER %.2f)", prev * 100, step * 100, atr * 100, er)
+        self.reprice_sells()
 
     # ---------------- تكبير الطبقات القريبة في السوق العرضي ----------------
     def boost_budget(self):
@@ -699,6 +700,29 @@ class Engine:
         base = self.order_value("GRID")
         held = sum((max(ZERO, t.cost - base) for t in self.trades if t.kind == "GRID" and t.qty > 0), ZERO)
         return max(ZERO, (D(self.s.RESERVE_CAPITAL) - self.reserve_in_use) * pct - held)
+
+    def reprice_sells(self):
+        """بيع متحرك: في الصعود يرتفع أمر البيع مع السعر (يبقى فوقه بأدنى ربح) ليصطاد أكبر جزء من الموجة؛
+        عند انتهاء الصعود (عرضي/ارتداد) يعود الهدف إلى أدنى ربح حسب حالة السوق، فيبيع مع أول ارتفاع."""
+        if not getattr(self.s, "GRID_SELL_TRAIL", False) or not self.can_sell():
+            return
+        f = self.f
+        mid = (self.bid + self.ask) / 2
+        base = self.dyn_sell_step or D(str(self.s.STEP_MIN_PERCENT)) / HUNDRED
+        up = getattr(self, "regime_dir", "") == "up" and (getattr(self, "trend_strength", ZERO) or ZERO) > 0
+        moved = 0
+        for t in [x for x in self.trades if x.kind == "GRID" and x.status == SELL_OPEN and not x.stuck and x.qty > 0]:
+            floor_t = ceil_step(t.buy_price * (ONE + self.sell_pct("GRID")), f.tick)
+            target = max(floor_t, ceil_step(mid * (ONE + base), f.tick)) if up else floor_t
+            if abs(target - t.sell_price) <= max(f.tick * 2, t.sell_price * base / 2):
+                continue
+            if self._cancel(t) == "FILLED" or t.qty <= 0 or t not in self.trades:
+                continue
+            t.sell_price = target
+            self.place_sell(t)
+            moved += 1
+        if moved:
+            log.info("Trailing sells: moved %d (%s)", moved, "up-trend" if up else "back to min")
 
     def apply_layer_change(self, more):
         self.caution["layers"] += 1
