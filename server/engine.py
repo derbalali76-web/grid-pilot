@@ -949,7 +949,12 @@ class Engine:
             return False  # سقف التعرض: لا تتحول كل الأموال إلى عملة
         if self.open_order_count() >= int(getattr(self.s, "MAX_OPEN_ORDERS", 150) or 150):
             return False  # حد أوامر المنصة: الأولوية لأوامر البيع
+        if (t.kind == "BOTTOM" or t.funded) and self.crash_hold():
+            return False  # حارس الانهيار: الاحتياط وطبقات الصندوق تنتظر حتى يهدأ السوق
         return True
+
+    def crash_hold(self):
+        return bool(getattr(self.s, "CRASH_HOLD_RESERVE", False)) and time.time() < getattr(self, "fast_until", 0)
 
     def can_sell(self):
         return self.control in (RUNNING, PAUSED)
@@ -1504,7 +1509,7 @@ class Engine:
         stuck = self.any_stuck()
         live = self.slots("BOTTOM")
         if stuck and self.control == RUNNING:
-            if not live and not self.fee_frozen and int(self.s.BOTTOM_LAYERS) > 0:
+            if not live and not self.fee_frozen and int(self.s.BOTTOM_LAYERS) > 0 and not self.crash_hold():
                 alloc = min(D(self.s.RESERVE_CAPITAL) * D(self.s.BOTTOM_RESERVE_PERCENT) / HUNDRED,
                             D(self.s.RESERVE_CAPITAL) - self.reserve_in_use)
                 if alloc > 0:
@@ -1634,6 +1639,8 @@ class Engine:
         if amt <= 0:
             raise ValueError("الصندوق فارغ")
         grid_active, reserve_active = self.fund_state()
+        if action in ("LAYERS", "RESERVE", "RESERVE2") and self.crash_hold():
+            raise ValueError("السوق في هبوط سريع الآن — انتظر حتى يهدأ (30 دقيقة تقريباً)")
         lowest = lambda kinds: min((t.buy_price for t in self.trades if t.kind in kinds and t.buy_price > 0), default=self.bid)
         if action == "WITHDRAW":
             self.fund -= amt
