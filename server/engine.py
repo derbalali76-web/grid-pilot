@@ -863,11 +863,25 @@ class Engine:
             self.boost_info = {**self.boost_info, "mult": 1.0, "paused": True}
             pause = float(getattr(self.s, "RANGE_BOOST_PAUSE_SEC", 1800))
             self.boost_paused_until = now + pause
+            self.boost_pause = {"start": now, "top": float(max(p for _, p in w)), "low": float(mid), "low_at": now}
             self._resize_near_buys()
-            self.notify("warning", "أُوقف تكبير الصفقات", f"هبوط سريع إلى {mid:.2f}. عادت الصفقات لحجمها الطبيعي لمدة {int(pause // 60)} دقيقة.", True)
+            self.notify("warning", "أُوقف تكبير الصفقات", f"هبوط سريع إلى {mid:.2f}. يعود التكبير حين يستقر السعر.", True)
             return
         if now < self.boost_paused_until:
-            return
+            bp = getattr(self, "boost_pause", None)
+            if bp:
+                if float(mid) < bp["low"]:
+                    bp["low"], bp["low_at"] = float(mid), now
+                calm_for = now - bp["low_at"]
+                rebound = (float(mid) - bp["low"]) / max(1e-9, bp["top"] - bp["low"])
+                # يعود التكبير مبكراً إذا استقر السعر: 10 دقائق بلا قاع جديد، أو استعاد نصف الهبوط (وبعد 5 دقائق على الأقل)
+                if now - bp["start"] >= 300 and (calm_for >= 600 or rebound >= 0.5):
+                    log.info("Boost resumed early: %d min without new low, rebound %.0f%%", int(calm_for // 60), rebound * 100)
+                    self.boost_paused_until, self.boost_pause, self.boost_checked_at = 0.0, None, 0
+                else:
+                    return
+            else:
+                return
         if now - self.boost_checked_at < 900:
             return
         self.boost_checked_at = now
