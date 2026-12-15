@@ -401,6 +401,7 @@ class Trade:
     winding: bool = False         # طبقة قاع في طور الإغلاق (لا يُعاد شراؤها)
     fragment: bool = False        # جزء منفذ جزئياً (يُغلق بعد البيع)
     stopping: bool = False        # خروج بوقف الخسارة (يُباع بسعر السوق كـ Maker)
+    funded: bool = False          # طبقة مموّلة من صندوق الأرباح (يعود مالها للصندوق إن أُلغيت قبل الشراء)
     opened_at: float = 0.0
 
     def to_dict(self):
@@ -458,6 +459,14 @@ class Engine:
         self.offset_pool = D(st.get("offset_pool", "0"))
         self.offset_used_total = D(st.get("offset_used_total", "0"))
         self.compound_pending = D(st.get("compound_pending", "0"))
+        # صندوق الأرباح: كل ربح يدخله وأنت تقرر مصيره (يُرحَّل إليه رصيد الصندوقين القديمين أول مرة)
+        if "fund" in st:
+            self.fund = D(st.get("fund", "0"))
+        else:
+            self.fund = self.offset_pool + (self.compound_pending if str(getattr(self.s, "COMPOUND_MODE", "")).upper() == "LAYERS" else ZERO)
+            self.offset_pool = ZERO
+            self.compound_pending = ZERO
+        self.fund_withdrawn = D(st.get("fund_withdrawn", "0"))
         self.capital_bonus = D(st.get("capital_bonus", "0"))
         self.extra_layers = st.get("extra_layers", 0)
         self.reserve_in_use = D(st.get("reserve_in_use", "0"))
@@ -524,6 +533,7 @@ class Engine:
             "bottom_profit_total": str(self.bottom_profit_total),
             "offset_pool": str(self.offset_pool), "offset_used_total": str(self.offset_used_total),
             "compound_pending": str(self.compound_pending), "capital_bonus": str(self.capital_bonus),
+            "fund": str(self.fund), "fund_withdrawn": str(self.fund_withdrawn),
             "extra_layers": self.extra_layers, "reserve_in_use": str(self.reserve_in_use),
             "fee_frozen": self.fee_frozen,
             "maker_fee": None if self.maker_fee is None else str(self.maker_fee),
@@ -897,7 +907,7 @@ class Engine:
         mid = (self.bid + self.ask) / 2
         held = [t for t in self.trades if t.qty > 0]
         coins = sum((t.qty for t in held), ZERO) * mid
-        budget = (D(self.s.ACTIVE_CAPITAL) + D(self.s.RESERVE_CAPITAL) + self.capital_bonus + self.realized)
+        budget = (D(self.s.ACTIVE_CAPITAL) + D(self.s.RESERVE_CAPITAL) + self.realized - getattr(self, "fund_withdrawn", ZERO))
         cash = max(ZERO, budget - sum((t.cost for t in held), ZERO))
         eq = coins + cash
         return (coins / eq) if eq > 0 else ZERO
@@ -1073,12 +1083,14 @@ class Engine:
         if t.kind == "BOTTOM" and not t.stopping:
             self.bottom_cycles += 1
             self.bottom_profit_total += profit
-            self.offset_pool += profit  # أرباح القاع تذهب لصندوق التخفيض
+            self.realized += profit
+            self.fund += profit         # كل الأرباح تدخل صندوق الأرباح
             label = "BOTTOM"
         else:
             self.grid_cycles += 1
             self.realized += profit
-            self.compound_pending += profit
+            if not t.stopping:
+                self.fund += profit
             label = "STOP" if t.stopping else ("STUCK" if t.stuck else "GRID")
             if t.stopping and profit < 0:
                 self.stop_loss_total += -profit
@@ -1493,14 +1505,11 @@ class Engine:
                         b.winding = True
                         continue
                     if b in self.trades and b.status == BUY_PENDING:
+                        if b.funded:
+                            self.fund += b.order_value
                         self.trades.remove(b)
                 else:
                     b.winding = True
-            if self.offset_pool > 0 and str(getattr(self.s, "POOL_POLICY", "STUCK")).upper() == "STUCK":  # لا عالقة → أرباح الصندوق تصبح أرباحاً محققة
-                self.realized += self.offset_pool
-                self.compound_pending += self.offset_pool
-                log.info("Offset pool %.4f moved to realized profit", self.offset_pool)
-                self.offset_pool = ZERO
             if not any(t.kind == "BOTTOM" for t in self.trades):
                 self.reserve_in_use = ZERO
 
@@ -1569,6 +1578,88 @@ class Engine:
                 if t in self.trades:
                     t.sell_price = new_sell
                     self.place_sell(t)
+
+    # ---------------- صندوق الأرباح (قرار يدوي) ----------------
+    def fund_snapshot(self):
+        try:
+            ga, ra = self.fund_state()
+            mid = (self.bid + self.ask) / 2
+            eq = D(self.s.ACTIVE_CAPITAL) + D(self.s.RESERVE_CAPITAL) + self.realized - self.fund_withdrawn
+            return {"amount": float(self.fund), "withdrawn": float(self.fund_withdrawn), "grid_active": ga,
+                    "reserve_active": ra, "coin_ratio": float(self.coin_ratio() * 100), "equity": float(eq)}
+        except Exception:
+            return {"amount": float(self.fund)}
+
+    def fund_state(self):
+        g = [t for t in self.trades if t.kind == "GRID" and not t.fragment]
+        b = [t for t in self.trades if t.kind == "BOTTOM" and not t.winding]
+        grid_active = any(t.qty <= 0 for t in g) or not g
+        reserve_active = (not b) or any(t.qty <= 0 for t in b)
+        return grid_active, reserve_active
+
+    def _add_layers(self, kind, value, total, step, below):
+        """يضيف طبقات شراء ممولة من الصندوق تحت أدنى سعر معطى. يعيد عدد الطبقات والمبلغ المستعمل."""
+        n, used, px = 0, ZERO, below
+        while total - used >= value and n < 30:
+            px = floor_step(px * (ONE - step), self.f.tick)
+            t = self.new_trade(kind, px, value, funded=True)
+            self.place_buy(t)
+            used += value
+            n += 1
+        return n, used
+
+    def fund_action(self, action, percent=100):
+        pct = max(ZERO, min(HUNDRED, D(str(percent))))
+        amt = (self.fund * pct / HUNDRED).quantize(D("0.01"), rounding=ROUND_DOWN)
+        if amt <= 0:
+            raise ValueError("الصندوق فارغ")
+        grid_active, reserve_active = self.fund_state()
+        lowest = lambda kinds: min((t.buy_price for t in self.trades if t.kind in kinds and t.buy_price > 0), default=self.bid)
+        if action == "WITHDRAW":
+            self.fund -= amt
+            self.fund_withdrawn += amt
+            return f"خرج {amt:.2f}$ من حساب البوت — يمكنك سحبه من Binance"
+        if action == "SIZE":
+            if not grid_active:
+                raise ValueError("الشبكة الأساسية نفدت")
+            self.capital_bonus += amt
+            self.fund -= amt
+            self.pending_respace = True
+            return f"أُضيف {amt:.2f}$ لرأس مال الشبكة — الصفقة الآن {self.order_value('GRID'):.2f}$"
+        if action == "STUCK":
+            if not self.any_stuck():
+                raise ValueError("لا توجد صفقات عالقة")
+            self.fund -= amt
+            self.offset_pool += amt
+            self.apply_offset(force=True)
+            used = amt - self.offset_pool
+            self.fund += self.offset_pool
+            self.offset_pool = ZERO
+            return f"خُصم {used:.2f}$ من تكلفة الصفقات العالقة"
+        if action == "LAYERS":
+            if not grid_active:
+                raise ValueError("الشبكة الأساسية نفدت")
+            ov = self.order_value("GRID")
+            if amt < ov:
+                raise ValueError(f"المبلغ أقل من قيمة صفقة ({ov:.2f}$)")
+            n, used = self._add_layers("GRID", ov, amt, self.layer_gap(len(self.slots("GRID")) + 1), lowest(("GRID",)))
+            self.extra_layers += n
+            self.fund -= used
+            return f"أُضيفت {n} طبقات جديدة للشبكة ({used:.2f}$)"
+        if action in ("RESERVE", "RESERVE2"):
+            if action == "RESERVE" and (grid_active or not reserve_active):
+                raise ValueError("دعم الاحتياط متاح حين تنفد الشبكة ويعمل الاحتياط")
+            if action == "RESERVE2" and (grid_active or reserve_active):
+                raise ValueError("احتياط 2 يُفتح حين تنفد الشبكة والاحتياط")
+            ov = self.bottom_order_value()
+            if amt < ov:
+                ov = amt
+            step = self.step_pct("BOTTOM") * (D("1.5") if action == "RESERVE2" else ONE)
+            n, used = self._add_layers("BOTTOM", ov, amt, step, lowest(("GRID", "BOTTOM")))
+            self.fund -= used
+            name = "احتياط 2" if action == "RESERVE2" else "الاحتياط"
+            return f"{name}: فُتحت {n} طبقات × {ov:.2f}$ بفارق {float(step * 100):.1f}%"
+        raise ValueError("إجراء غير معروف")
 
     # ---------------- الاستثمار التراكمي ----------------
     def compound(self):
@@ -1702,8 +1793,6 @@ class Engine:
             self.manage_rotation(mid)
             if not self.buys_blocked:
                 self.trail("GRID")
-                self.compound()
-        self.manage_pool()
         self.place_pending()
         self.manage_sell_grid(mid)
         self._record_history(mid)
@@ -2094,6 +2183,7 @@ class Engine:
             "base_ratio": float(base_val / equity * HUNDRED) if equity > 0 else 0.0,
             "market": self.market_snapshot(),
             "today_profit": float(self.realized - self.day_start_realized), "today_cycles": self.cycles - self.day_start_cycles, "caution": dict(self.caution),
+            "fund": self.fund_snapshot(),
             "daily": self.daily_log[-400:], "coin_ratio": float(self.coin_ratio() * 100) if self.f else 0.0,
             "stable": {"blocked": self.stable_blocked, "price": None if self.stable_price is None else float(self.stable_price)},
             "boost": {"enabled": bool(getattr(self.s, "RANGE_BOOST_ENABLED", False)), **self.boost_info,

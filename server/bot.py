@@ -318,6 +318,12 @@ class Supervisor:
             return "أُعيد ضبط المحاكاة"
         if typ == "check_binance":
             return self.check_binance()
+        if typ == "fund":
+            q = p or {}
+            msg = self.engine.fund_action(str(q.get("action", "")).upper(), q.get("percent", 100))
+            self.engine.save_state()
+            self.notify("success", "صندوق الأرباح", msg, True)
+            return msg
         if typ == "pool":
             msg = self.engine.pool_action(str((p or {}).get("action", "")).upper())
             self.engine.save_state()
