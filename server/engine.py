@@ -509,7 +509,8 @@ class Engine:
         self.boost_checked_at = 0.0
         self.boost_window = deque()
         self.caution = {"fast": 0, "layers": 0, "min": 0, "checks": 0}   # إحصاء الحذر اليومي
-        self.boost_paused_until = st.get("boost_paused_until", 0.0)
+        self.boost_paused_until = min(st.get("boost_paused_until", 0.0),
+                                      time.time() + float(getattr(self.s, "RANGE_BOOST_PAUSE_SEC", 1800)))
         self.hunt_cycles = st.get("hunt_cycles", 0)
         self.hedge_extra_qty = D(st.get("hedge_extra_qty", "0"))
         self.dyn_step = D(st["dyn_step"]) if st.get("dyn_step") else None
@@ -860,9 +861,10 @@ class Engine:
         if self.boost_mult > ONE and w and mid <= max(p for _, p in w) * (ONE - drop):
             self.boost_mult = ONE
             self.boost_info = {**self.boost_info, "mult": 1.0, "paused": True}
-            self.boost_paused_until = now + 7200
+            pause = float(getattr(self.s, "RANGE_BOOST_PAUSE_SEC", 1800))
+            self.boost_paused_until = now + pause
             self._resize_near_buys()
-            self.notify("warning", "أُوقف تكبير الصفقات", f"هبوط سريع إلى {mid:.2f}. عادت الصفقات لحجمها الطبيعي لمدة ساعتين على الأقل.", True)
+            self.notify("warning", "أُوقف تكبير الصفقات", f"هبوط سريع إلى {mid:.2f}. عادت الصفقات لحجمها الطبيعي لمدة {int(pause // 60)} دقيقة.", True)
             return
         if now < self.boost_paused_until:
             return
@@ -2267,6 +2269,7 @@ class Engine:
             "daily": self.daily_log[-400:], "coin_ratio": float(self.coin_ratio() * 100) if self.f else 0.0,
             "stable": {"blocked": self.stable_blocked, "price": None if self.stable_price is None else float(self.stable_price)},
             "boost": {"enabled": bool(getattr(self.s, "RANGE_BOOST_ENABLED", False)), **self.boost_info,
+                      "paused_until": float(self.boost_paused_until) if time.time() < self.boost_paused_until else 0,
                       "mult": float(self.boost_mult), "value": float(self.order_value() * self.boost_mult),
                       "profit": float(self.order_value() * self.boost_mult * self.sell_pct("GRID"))},
             "regime": {**self.regime, "adaptive": bool(getattr(self.s, "ADAPTIVE_STEP", False)),

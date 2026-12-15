@@ -451,7 +451,7 @@ function renderDash() {
     <div class="erbar"><i style="right:${er.toFixed(0)}%"></i></div>
     <div class="grid3 tight">
       <div><span>المسافة</span><b class="num">${nf(m.step || 0, 2)}%</b></div>
-      <div><span>الصفقة القريبة</span><b class="num">×${nf(m.mult || 1, 2)}</b></div>
+      <div><span>الصفقة القريبة</span><b class="num">${s.boost?.paused_until ? `<small style="font-size:11px;color:var(--gold2)">متوقف حتى ${new Date(s.boost.paused_until * 1000).toLocaleTimeString("ar-DZ", {hour: "2-digit", minute: "2-digit"})}</small>` : `×${nf(m.mult || 1, 2)}`}</b></div>
       <div><span>من الاحتياط</span><b class="num">${usd(m.lent || 0, 0)}</b></div>
     </div>
   </div>
