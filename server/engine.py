@@ -655,7 +655,7 @@ class Engine:
                 vol = min(ONE, max(ZERO, (daily - D("0.02")) / D("0.08")))   # 2% → 0 ، 10% → 1
                 f = max(trend, vol)
                 # يرتفع فوراً (حماية) وينخفض ببطء (نصف عمر ~2 ساعة) لتفادي الإلغاءات المتكررة
-                f = max(f, getattr(self, "smart_f", f) * D("0.92"))
+                f = max(f, getattr(self, "smart_f", f) * D(str(getattr(self.s, "LAYERS_DECAY", 0.85))))
                 self.smart_f = f
                 lo_n, hi_n = int(getattr(self.s, "LAYERS_MIN", 8)), int(getattr(self.s, "LAYERS_MAX", 30))
                 n = int((D(lo_n) + D(hi_n - lo_n) * f).to_integral_value())
@@ -754,8 +754,9 @@ class Engine:
         while w and w[0][0] < now - 900:
             w.popleft()
         drop = D(getattr(self.s, "RANGE_BOOST_CRASH_PERCENT", 0.5) or 0.5) / HUNDRED
+        fdrop = D(str(getattr(self.s, "FAST_DROP_PERCENT", 0.8))) / HUNDRED
         if (getattr(self.s, "FAST_REACT", False) and now >= getattr(self, "fast_until", 0)
-                and w and mid <= max(p for _, p in w) * (ONE - drop)):
+                and w and mid <= max(p for _, p in w) * (ONE - fdrop)):
             self.fast_react(now)
         if self.boost_mult > ONE and w and mid <= max(p for _, p in w) * (ONE - drop):
             self.boost_mult = ONE

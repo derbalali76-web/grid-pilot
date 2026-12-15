@@ -31,10 +31,12 @@ BOTTOM_STEP_PERCENT = 1.0
 SMART_LAYERS = True
 LAYERS_MIN = 10
 LAYERS_MAX = 25
-# رد فعل فوري على هبوط سريع (RANGE_BOOST_CRASH_PERCENT خلال 15 دقيقة)
+# رد فعل فوري على هبوط سريع (FAST_DROP_PERCENT خلال 15 دقيقة)
 FAST_REACT = True
 FAST_TREND = 0.6
-FAST_COOLDOWN_SEC = 3600
+FAST_COOLDOWN_SEC = 1800
+FAST_DROP_PERCENT = 0.8      # هبوط خلال 15 دقيقة يطلق رد الفعل السريع
+LAYERS_DECAY = 0.85          # سرعة رجوع الطبقات بعد الهدوء (كل 15 دقيقة)
 BOTTOM_ADAPTIVE = True       # فارق شراء الاحتياط يتسع مع قوة الاتجاه (1%→3%)
 BOTTOM_STEP_MAX = 3.0
 BOTTOM_TREND_K = 2
