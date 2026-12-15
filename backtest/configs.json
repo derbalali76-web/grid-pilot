@@ -683,5 +683,32 @@
    "LAYERS_MIN": 10,
    "LAYERS_MAX": 25
   }
+ },
+ "LF0": {
+  "title": "20 ثابتة + رد فعل سريع",
+  "settings": {
+   "GRID_LAYERS": 20,
+   "FAST_REACT": true
+  }
+ },
+ "LF1": {
+  "title": "ذكية 8–30 + رد فعل سريع",
+  "settings": {
+   "GRID_LAYERS": 20,
+   "SMART_LAYERS": true,
+   "LAYERS_MIN": 8,
+   "LAYERS_MAX": 30,
+   "FAST_REACT": true
+  }
+ },
+ "LF2": {
+  "title": "ذكية 10–25 + رد فعل سريع",
+  "settings": {
+   "GRID_LAYERS": 20,
+   "SMART_LAYERS": true,
+   "LAYERS_MIN": 10,
+   "LAYERS_MAX": 25,
+   "FAST_REACT": true
+  }
  }
 }

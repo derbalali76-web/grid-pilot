@@ -634,6 +634,8 @@ class Engine:
             base = max(lo, tick_floor, atr * frac)
             th = D(str(getattr(self.s, "RANGE_ER_THRESHOLD", 0.3) or 0.3))
             trend = max(ZERO, (er_eff - th) / (ONE - th))   # 0 في العرضي (لا تباعد)، 1 في الاتجاه الصافي
+            if time.time() < getattr(self, "fast_until", 0):
+                trend = max(trend, D(str(getattr(self.s, "FAST_TREND", 0.6))))   # بعد هبوط سريع: لا نضيّق قبل التهدئة
             # هدوء شديد: تذبذب صغير وبلا اتجاه → أصغر فارق ممكن (أياً كان اليوم)
             self.calm = bool(getattr(self.s, "CALM_ENABLED", False)
                              and er_eff < D(str(getattr(self.s, "CALM_ER", 0.15)))
@@ -695,6 +697,25 @@ class Engine:
         held = sum((max(ZERO, t.cost - base) for t in self.trades if t.kind == "GRID" and t.qty > 0), ZERO)
         return max(ZERO, (D(self.s.RESERVE_CAPITAL) - self.reserve_in_use) * pct - held)
 
+    def fast_react(self, now):
+        """رد فعل فوري على هبوط سريع: توسيع مسافات الشراء غير المنفذة + طبقات أكثر وأصغر، لمدة ساعة على الأقل."""
+        ft = D(str(getattr(self.s, "FAST_TREND", 0.6)))
+        self.fast_until = now + float(getattr(self.s, "FAST_COOLDOWN_SEC", 3600))
+        lo = D(str(self.s.STEP_MIN_PERCENT)) / HUNDRED
+        hi = D(str(self.s.STEP_MAX_PERCENT)) / HUNDRED
+        base = self.dyn_sell_step or lo
+        if self.dyn_step is not None:
+            self.dyn_step = min(hi, max(self.dyn_step, base * (ONE + D(3) * ft)))
+        self.trend_strength = max(getattr(self, "trend_strength", ZERO) or ZERO, ft)
+        if getattr(self.s, "SMART_LAYERS", False) and getattr(self, "smart_n", None):
+            self.smart_f = max(getattr(self, "smart_f", ZERO), ft)
+            lo_n, hi_n = int(getattr(self.s, "LAYERS_MIN", 8)), int(getattr(self.s, "LAYERS_MAX", 30))
+            self.smart_n = max(self.smart_n, int((D(lo_n) + D(hi_n - lo_n) * self.smart_f).to_integral_value()))
+            self.force_resize = True
+            self.sync_layer_count()
+        self.pending_respace = True
+        log.info("Fast react: step %s, layers %s", self.dyn_step, self.n_layers())
+
     def update_boost(self):
         """كلما كان السوق عرضياً أكثر (Efficiency Ratio منخفض) تكبر صفقات الطبقات القريبة من السعر،
         بحد أقصى ما يسمح به جزء الاحتياط المخصص. عند بداية اتجاه يعود الحجم طبيعياً قبل التنفيذ."""
@@ -713,6 +734,9 @@ class Engine:
         while w and w[0][0] < now - 900:
             w.popleft()
         drop = D(getattr(self.s, "RANGE_BOOST_CRASH_PERCENT", 0.5) or 0.5) / HUNDRED
+        if (getattr(self.s, "FAST_REACT", False) and now >= getattr(self, "fast_until", 0)
+                and w and mid <= max(p for _, p in w) * (ONE - drop)):
+            self.fast_react(now)
         if self.boost_mult > ONE and w and mid <= max(p for _, p in w) * (ONE - drop):
             self.boost_mult = ONE
             self.boost_info = {**self.boost_info, "mult": 1.0, "paused": True}
