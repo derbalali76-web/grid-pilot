@@ -804,7 +804,8 @@ function renderSettings() {
   const nL = Math.max(1, +s.layers || +d.GRID_LAYERS || 1);
   const ov = (+d.ACTIVE_CAPITAL || 0) / nL, mk = s.market || {};
   const info = {
-    cap: `<div class="sinfo" style="grid-template-columns:repeat(3,1fr)"><div><span>الصفقات الآن</span><b class="num">${nL}</b></div><div><span>قيمة الصفقة</span><b class="num">$${nf(ov, 0)}</b></div><div><span>ربح الصفقة الآن</span><b class="num pos">$${nf(ov * (mk.mult || 1) * (mk.step || 0.2) / 100, 2)}</b></div></div>
+    cap: `<div class="sinfo" style="grid-template-columns:repeat(3,1fr)"><div><span>الصفقات الآن</span><b class="num">${nL}</b></div><div><span>قيمة الصفقة</span><b class="num" id="ovNow">$${nf(ov, 0)}</b></div><div><span>ربح الصفقة الآن</span><b class="num pos" id="pfNow">$${nf(ov * (mk.mult || 1) * (mk.step || 0.2) / 100, 2)}</b></div></div>
+      <button class="btn ghost" id="checkBn2" style="margin-top:12px">فحص الربط مع Binance والمال غير المستعمل</button>
       <div class="snote" style="margin-top:12px">عدد الصفقات تلقائي (10–25): قليلة وكبيرة حين يهدأ السوق، كثيرة وصغيرة حين يتحرك. المسافة بينها تتغير تلقائياً أيضاً.</div>`,
     profit: `<div class="snote" style="margin-top:12px">صفقات جديدة = ربحك يكبر مع الوقت. تخفيض العالق = تُباع الصفقات العالقة أسرع.</div>`,
     general: "",
@@ -828,7 +829,11 @@ function renderSettings() {
   <div class="savebar ${dirty ? "" : "hidden"}"><button class="btn primary" id="saveBtn">حفظ وإرسال للبوت</button></div>`;
 
   const allF = FIELDS.flatMap(g => g.items);
-  const setVal = (k, v) => { d[k] = v; $(".savebar").classList.remove("hidden"); if (k === "ACTIVE_CAPITAL") { const c = document.activeElement; renderSettings(); } };
+  // لا نعيد رسم الصفحة أثناء الكتابة (كانت تُغلق لوحة المفاتيح) — نحدّث الأرقام فقط
+  const setVal = (k, v) => { d[k] = v; $(".savebar").classList.remove("hidden");
+    if (k === "ACTIVE_CAPITAL") { const n = Math.max(1, +s.layers || +d.GRID_LAYERS || 1), o = (+v || 0) / n, m = s.market || {};
+      $("#ovNow") && ($("#ovNow").textContent = "$" + nf(o, 0)); $("#pfNow") && ($("#pfNow").textContent = "$" + nf(o * (m.mult || 1) * (m.step || 0.2) / 100, 2)); }
+    typeof updateSummary === "function" && updateSummary(); };
   el.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { S.setTab = b.dataset.st; renderSettings(); });
   el.querySelectorAll("[data-style]").forEach(b => b.onclick = () => {
     applyStyle(d, b.dataset.style, (+d.ACTIVE_CAPITAL || 0) + (+d.RESERVE_CAPITAL || 0));
@@ -855,6 +860,7 @@ function renderSettings() {
     body: "سيستخدم البوت أموالك الحقيقية على Binance. تأكد أنك جرّبت المحاكاة بما يكفي، وأن مفتاح API مقيّد بعنوان IP الخادم ولا يملك صلاحية السحب.",
     onOk: () => sendCommand("switch_mode", {dry_run: false})}));
   $("#checkBn") && ($("#checkBn").onclick = () => sendCommand("check_binance"));
+  $("#checkBn2") && ($("#checkBn2").onclick = () => sendCommand("check_binance"));
   $("#toDry") && ($("#toDry").onclick = () => sendCommand("switch_mode", {dry_run: true}));
   $("#resetPaper") && ($("#resetPaper").onclick = () => modal({title: "إعادة ضبط المحاكاة", body: "ستُحذف كل صفقات وأرباح المحاكاة ويبدأ الرصيد الافتراضي من جديد.", danger: true, confirm: "إعادة الضبط", onOk: () => sendCommand("reset_paper")}));
 }

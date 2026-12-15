@@ -397,6 +397,18 @@ class Supervisor:
             need = float(self.settings.ACTIVE_CAPITAL) + float(self.settings.RESERVE_CAPITAL)
             extra = f" + عملات البوت {bot_qty * px:,.2f}" if bot_qty > 0 else ""
             ok(total >= need * 0.98, f"الرصيد {bal:,.2f} {quote}{extra} (المطلوب {need:,.0f})")
+            # المال غير المستعمل: الرصيد + تكلفة عملات البوت − رأس المال − الأرباح (الصندوق وما استُثمر منها)
+            e = self.engine
+            held_cost = float(sum((t.cost - t.offset for t in e.trades if t.qty > 0), 0))
+            profits = float(e.fund) + float(e.capital_bonus)
+            idle = bal + held_cost - need - profits
+            if idle >= 1:
+                out.append(f"💰 مال غير مستعمل: {idle:,.2f}$ — أضفه إلى رأس المال ليتداول")
+            elif idle <= -1:
+                out.append(f"⚠️ رأس المال المكتوب أكبر من المتاح بـ {-idle:,.2f}$ — خفّضه أو حوّل المبلغ")
+            else:
+                out.append("✅ كل المال يتداول (لا يوجد مال غير مستعمل)")
+            out.append(f"   (الأرباح {profits:,.2f}$ محسوبة منفصلة في صندوق الأرباح)")
         except Exception as e:
             ok(False, f"المفتاح أو الحساب: {e}")
             return "\n".join(out)
