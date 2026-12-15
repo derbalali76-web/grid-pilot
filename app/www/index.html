@@ -860,7 +860,7 @@ function renderSettings() {
     body: "سيستخدم البوت أموالك الحقيقية على Binance. تأكد أنك جرّبت المحاكاة بما يكفي، وأن مفتاح API مقيّد بعنوان IP الخادم ولا يملك صلاحية السحب.",
     onOk: () => sendCommand("switch_mode", {dry_run: false})}));
   $("#checkBn") && ($("#checkBn").onclick = () => sendCommand("check_binance"));
-  $("#checkBn2") && ($("#checkBn2").onclick = () => sendCommand("check_binance"));
+  $("#checkBn2") && ($("#checkBn2").onclick = () => sendCommand("check_binance", {ACTIVE_CAPITAL: +d.ACTIVE_CAPITAL || 0, RESERVE_CAPITAL: +d.RESERVE_CAPITAL || 0}));
   $("#toDry") && ($("#toDry").onclick = () => sendCommand("switch_mode", {dry_run: true}));
   $("#resetPaper") && ($("#resetPaper").onclick = () => modal({title: "إعادة ضبط المحاكاة", body: "ستُحذف كل صفقات وأرباح المحاكاة ويبدأ الرصيد الافتراضي من جديد.", danger: true, confirm: "إعادة الضبط", onOk: () => sendCommand("reset_paper")}));
 }

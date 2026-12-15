@@ -317,7 +317,7 @@ class Supervisor:
             self.engine = self._make_engine()
             return "أُعيد ضبط المحاكاة"
         if typ == "check_binance":
-            return self.check_binance()
+            return self.check_binance(p or {})
         if typ == "fund":
             q = p or {}
             msg = self.engine.fund_action(str(q.get("action", "")).upper(), q.get("percent", 100))
@@ -366,7 +366,7 @@ class Supervisor:
         if errors:
             log.warning("Settings rejected: %s", errors)
 
-    def check_binance(self):
+    def check_binance(self, draft=None):
         """فحص الربط مع Binance قبل التداول الحقيقي: كل سطر ✅ أو ❌ مع السبب."""
         from binance.client import Client
         out = []
@@ -394,7 +394,13 @@ class Supervisor:
             bot_qty = min(wallet_base, float(sum((t.qty for t in self.engine.trades if t.qty > 0), 0)))
             px = float(pub.get_symbol_ticker(symbol=sym)["price"]) if bot_qty > 0 else 0.0
             total = bal + bot_qty * px
-            need = float(self.settings.ACTIVE_CAPITAL) + float(self.settings.RESERVE_CAPITAL)
+            draft = draft or {}
+            act = float(draft.get("ACTIVE_CAPITAL", self.settings.ACTIVE_CAPITAL) or 0)
+            res = float(draft.get("RESERVE_CAPITAL", self.settings.RESERVE_CAPITAL) or 0)
+            is_draft = abs(act - float(self.settings.ACTIVE_CAPITAL)) > 1e-9 or abs(res - float(self.settings.RESERVE_CAPITAL)) > 1e-9
+            if is_draft:
+                out.append(f"📝 حسب الأرقام التي كتبتها (لم تُرسَل بعد): {act:,.2f} + {res:,.2f}")
+            need = act + res
             extra = f" + عملات البوت {bot_qty * px:,.2f}" if bot_qty > 0 else ""
             ok(total >= need * 0.98, f"الرصيد {bal:,.2f} {quote}{extra} (المطلوب {need:,.0f})")
             # المال غير المستعمل: الرصيد + تكلفة عملات البوت − رأس المال − الأرباح (الصندوق وما استُثمر منها)
@@ -402,9 +408,9 @@ class Supervisor:
             held_cost = float(sum((t.cost - t.offset for t in e.trades if t.qty > 0), 0))
             profits = float(e.fund) + float(e.capital_bonus)
             idle = bal + held_cost - need - profits
-            if idle >= 1:
+            if idle >= 0.5:
                 out.append(f"💰 مال غير مستعمل: {idle:,.2f}$ — أضفه إلى رأس المال ليتداول")
-            elif idle <= -1:
+            elif idle <= -0.5:
                 out.append(f"⚠️ رأس المال المكتوب أكبر من المتاح بـ {-idle:,.2f}$ — خفّضه أو حوّل المبلغ")
             else:
                 out.append("✅ كل المال يتداول (لا يوجد مال غير مستعمل)")
