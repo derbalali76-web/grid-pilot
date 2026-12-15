@@ -2279,6 +2279,13 @@ class Engine:
                 "stuck": ladder(lambda t: t.stuck, "sell_price"),
                 "bottom_buys": ladder(lambda t: t.kind == "BOTTOM" and t.status in (BUY_OPEN, BUY_PENDING), "buy_price"),
                 "bottom_sells": ladder(lambda t: t.kind == "BOTTOM" and t.qty > 0, "sell_price"),
+                # تفاصيل كل خط للمس في التطبيق: النوع، السعر، القيمة، وسعر الشراء للبيع
+                "detail": [
+                    {"k": ("SB" if t.kind == "BOTTOM" else "B") if t.qty <= 0 else ("X" if t.stuck else ("SS" if t.kind == "BOTTOM" else "S")),
+                     "p": float(t.buy_price if t.qty <= 0 else t.sell_price), "b": float(t.buy_price),
+                     "v": float(t.order_value if t.qty <= 0 else t.qty * t.sell_price), "q": float(t.qty),
+                     "c": float(t.cost - t.offset), "id": t.id, "f": bool(t.funded)}
+                    for t in self.trades if t.kind in ("GRID", "BOTTOM") and (t.qty > 0 or t.status in (BUY_OPEN, BUY_PENDING))][:120],
             },
             "sell_grid": self.sg_snapshot(mid) if (self.sg_on() or self._sg_slots()) else {"enabled": False},
             "history": self.history[-200:],

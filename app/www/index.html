@@ -60,6 +60,11 @@ header{position:sticky;top:0;z-index:20;padding:calc(12px + var(--safe-t)) 18px 
 .flist .ft b{font-size:14px}.flist .ft small{color:var(--mute);font-size:11.5px;line-height:1.4}
 .flist em{font-style:normal;font-size:10.5px;background:var(--gold2);color:#1a1206;border-radius:6px;padding:1px 6px;margin-inline-start:6px}
 .fprev{font-size:12px;color:var(--mute);background:var(--bg2);border-radius:10px;padding:8px 10px;margin-bottom:10px}
+.lzbar{display:grid;grid-template-columns:44px 44px 1fr 1fr;gap:8px;margin-top:10px}
+.lzbar button{border:1px solid var(--line);background:var(--bg2);border-radius:10px;padding:8px 0;font-weight:700;color:var(--txt)}
+.linfo{margin-top:10px;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:12.5px}
+.linfo .lt{font-weight:800;margin-bottom:6px}.linfo .lg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.linfo .lg span{display:block;color:var(--mute);font-size:11px}.linfo .lg b{font-size:14px}
 .hbell{position:relative;width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--mute);display:grid;place-items:center;flex:none}
 .hbell svg{width:20px;height:20px}
 .hbell.on{color:var(--gold2);border-color:rgba(240,185,75,.4)}
@@ -551,31 +556,48 @@ function onControl(cmd) {
    RENDER — Grid ladder
    ===================================================================== */
 function renderGrid() {
+  if (S.lgest) return;
   const s = S.status, el = $("#tab-grid");
   if (!s) { el.innerHTML = `<div class="skeleton">—</div>`; return; }
   const L = s.ladder || {};
-  const all = [s.price, ...(L.buys||[]), ...(L.sells||[]), ...(L.bottom_buys||[]), ...(L.bottom_sells||[])];
-  // الصفقات العالقة قد تكون بعيدة جداً — نعرضها مقصوصة عند أعلى الرسم
-  let lo = Math.min(...all), hi = Math.max(...all);
-  const pad = (hi - lo) * 0.06 || s.price * 0.01; lo -= pad; hi += pad;
-  const hasStuck = (L.stuck || []).length > 0;
-  const W = 360, H = 460, top = hasStuck ? 40 : 14, bot = 14;
+  const det = (L.detail && L.detail.length) ? L.detail : [
+    ...(L.buys||[]).map(p => ({k: "B", p})), ...(L.sells||[]).map(p => ({k: "S", p})), ...(L.stuck||[]).map(p => ({k: "X", p})),
+    ...(L.bottom_buys||[]).map(p => ({k: "SB", p})), ...(L.bottom_sells||[]).map(p => ({k: "SS", p}))];
+  const allP = [s.price, ...det.filter(d => d.k !== "X").map(d => d.p)];
+  const fullLo = Math.min(...allP), fullHi = Math.max(...allP);
+  if (!S.lz || S.lzSym !== s.symbol) { S.lzSym = s.symbol; S.lz = {lo: s.price * 0.97, hi: s.price * 1.03}; }
+  const {lo, hi} = S.lz;
+  const W = 360, H = 460, top = 14, bot = 14;
   const Y = p => top + (H - top - bot) * (1 - (p - lo) / (hi - lo));
-  const line = (p, color, x1, x2, w = 1.6) => `<line x1="${x1}" x2="${x2}" y1="${Y(p).toFixed(1)}" y2="${Y(p).toFixed(1)}" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/>`;
-  let svg = `<svg class="ladder" dir="ltr" viewBox="0 0 ${W} ${H}">`;
+  const COL = {B: ["#2ED3A0", 190, 340, 1.6], S: ["#F0B94B", 20, 170, 1.6], X: ["#FF5C6E", 20, 170, 2], SB: ["#5AA9FF", 210, 340, 2.4], SS: ["#A98BFF", 20, 150, 2.4]};
+  let svg = `<svg class="ladder" id="lad" dir="ltr" viewBox="0 0 ${W} ${H}" style="touch-action:none">`;
   svg += `<rect x="0" y="0" width="${W}" height="${H}" rx="14" fill="#0E1320"/>`;
-  (L.buys||[]).forEach(p => svg += line(p, "#2ED3A0", 190, 340));
-  (L.sells||[]).forEach(p => svg += line(p, "#F0B94B", 20, 170));
-  (L.bottom_buys||[]).forEach(p => svg += line(p, "#5AA9FF", 210, 340, 2.4));
-  (L.bottom_sells||[]).forEach(p => svg += line(p, "#A98BFF", 20, 150, 2.4));
-  if (hasStuck) svg += `<rect x="20" y="10" width="${W-40}" height="22" rx="8" fill="rgba(255,92,110,.15)"/><text x="${W/2}" y="25" text-anchor="middle" fill="#FF9AA5" font-size="12" font-weight="700">▲ ${L.stuck.length} صفقة عالقة فوق النطاق</text>`;
-  const py = Y(s.price);
-  svg += `<line x1="0" x2="${W}" y1="${py}" y2="${py}" stroke="#fff" stroke-dasharray="4 4" stroke-opacity=".7"/>
+  const above = det.filter(d => d.p > hi).length, below = det.filter(d => d.p < lo).length;
+  det.forEach((d, i) => { if (d.p < lo || d.p > hi) return; const [c, x1, x2, w] = COL[d.k] || COL.B, y = Y(d.p).toFixed(1);
+    svg += `<line x1="${x1}" x2="${x2}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="${S.lsel === i ? w + 2.4 : w}" stroke-linecap="round"/>`; });
+  if (S.lsel != null && det[S.lsel] && det[S.lsel].p >= lo && det[S.lsel].p <= hi) {
+    const d = det[S.lsel], y = Y(d.p);
+    svg += `<rect x="${W/2-44}" y="${y-11}" width="88" height="22" rx="11" fill="${(COL[d.k]||COL.B)[0]}"/><text x="${W/2}" y="${y+4.5}" text-anchor="middle" fill="#0B0F17" font-size="12" font-weight="800" font-family="ui-monospace,monospace">${nf(d.p, pdec(d.p))}</text>`;
+  }
+  if (s.price >= lo && s.price <= hi) { const py = Y(s.price);
+    svg += `<line x1="0" x2="${W}" y1="${py}" y2="${py}" stroke="#fff" stroke-dasharray="4 4" stroke-opacity=".7"/>
     <rect x="${W/2-46}" y="${py-12}" width="92" height="24" rx="12" fill="#fff"/>
-    <text x="${W/2}" y="${py+4.5}" text-anchor="middle" fill="#0B0F17" font-size="12.5" font-weight="800" font-family="ui-monospace,monospace">${nf(s.price, pdec(s.price))}</text>`;
-  svg += `<text x="352" y="${H-4}" text-anchor="end" direction="ltr" fill="#5D6884" font-size="11">${nf(lo, pdec(lo))}</text><text x="352" y="${hasStuck ? top + 10 : 12}" text-anchor="end" direction="ltr" fill="#5D6884" font-size="11">${nf(hi, pdec(hi))}</text>`;
+    <text x="${W/2}" y="${py+4.5}" text-anchor="middle" fill="#0B0F17" font-size="12.5" font-weight="800" font-family="ui-monospace,monospace">${nf(s.price, pdec(s.price))}</text>`; }
+  if (above) svg += `<text x="${W/2}" y="12" text-anchor="middle" fill="#8C96AE" font-size="11">▲ ${above} أعلى</text>`;
+  if (below) svg += `<text x="${W/2}" y="${H-4}" text-anchor="middle" fill="#8C96AE" font-size="11">▼ ${below} أسفل</text>`;
+  svg += `<text x="352" y="${H-4}" text-anchor="end" fill="#5D6884" font-size="11">${nf(lo, pdec(lo))}</text><text x="352" y="12" text-anchor="end" fill="#5D6884" font-size="11">${nf(hi, pdec(hi))}</text>`;
   svg += `</svg>`;
-
+  const sel = S.lsel != null ? det[S.lsel] : null;
+  const KN = {B: "أمر شراء", S: "أمر بيع", X: "بيع عالق", SB: "شراء الاحتياط", SS: "بيع الاحتياط"};
+  const info = !sel ? `<div class="linfo muted">المس أي خط لترى تفاصيله • كبّر وصغّر بإصبعين • اسحب للتنقل</div>` : (() => {
+    const dist = (sel.p / s.price - 1) * 100, isSell = ["S", "X", "SS"].includes(sel.k);
+    const prof = isSell && sel.q ? sel.q * sel.p - (sel.c || 0) : null;
+    return `<div class="linfo"><div class="lt" style="color:${(COL[sel.k]||COL.B)[0]}">${KN[sel.k] || ""}${sel.f ? " • من الصندوق" : ""}</div>
+      <div class="lg"><div><span>السعر</span><b class="num">${nf(sel.p, pdec(sel.p))}</b></div>
+      <div><span>يبعد</span><b class="num ${dist >= 0 ? "pos" : "neg"}">${dist >= 0 ? "+" : ""}${nf(dist, 2)}%</b></div>
+      ${sel.v != null ? `<div><span>القيمة</span><b class="num">${usd(sel.v)}</b></div>` : ""}
+      ${isSell && sel.b ? `<div><span>اشتُري عند</span><b class="num">${nf(sel.b, pdec(sel.b))}</b></div>` : ""}
+      ${prof != null ? `<div><span>ربح متوقع</span><b class="num ${prof >= 0 ? "pos" : "neg"}">${usd(prof)}</b></div>` : ""}</div></div>`; })();
   const stuck = (s.stuck || []).map(t => {
     const m = (s.settings?.STUCK_EXIT_PROFIT_PERCENT ?? 0.2) / 100;
     const need = Math.max(0.0001, t.buy * t.qty - s.price * t.qty / (1 + m)); // الخصم اللازم للبيع عند السعر الحالي
@@ -588,6 +610,8 @@ function renderGrid() {
 
   el.innerHTML = `
   <div class="card"><h3>خريطة الشبكة <span class="muted">${s.open_buys} شراء • ${s.open_sells} بيع</span></h3>${svg}
+    <div class="lzbar"><button data-lz="in">＋</button><button data-lz="out">－</button><button data-lz="price">حول السعر</button><button data-lz="all">الكل</button></div>
+    ${info}
     <div class="legend" style="display:grid;grid-template-columns:1fr 1fr;margin-top:10px">
       <div><i style="background:var(--green)"></i>أوامر شراء</div><div><i style="background:var(--gold)"></i>أوامر بيع</div>
       <div><i style="background:var(--blue)"></i>شراء الاحتياط</div><div><i style="background:var(--violet)"></i>بيع الاحتياط</div></div></div>
@@ -599,8 +623,47 @@ function renderGrid() {
     }).join("")}</div></div>` : ""}
   <div class="card"><h3>الصفقات العالقة <span class="num">${s.stuck_count}</span></h3>
     ${stuck || `<div class="muted">لا توجد صفقات عالقة. ✓</div>`}
-    ${s.stuck_count ? `<div class="muted" style="margin-top:10px;line-height:1.7">أرباح شبكة الاحتياط والتدوير (${usd(s.bottom_profit_total)}) تذهب إلى صندوق التخفيض، وتقرر من اللوحة: تخفيض العالق، أو ربح، أو طبقات جديدة.</div>` : ""}
+    ${s.stuck_count ? `<div class="muted" style="margin-top:10px;line-height:1.7">أرباح الاحتياط والتدوير تدخل صندوق الأرباح، وتقرر من اللوحة ماذا تفعل بها.</div>` : ""}
   </div>`;
+  ladderEvents(det, s, fullLo, fullHi);
+}
+// لمس خط = تفاصيله • إصبعان = تكبير/تصغير • سحب = تنقل
+function ladderEvents(det, s, fullLo, fullHi) {
+  const svg = $("#lad"); if (!svg) return;
+  const H = 460, top = 14, bot = 14;
+  const toP = (clientY) => { const r = svg.getBoundingClientRect(), y = (clientY - r.top) / r.height * H, {lo, hi} = S.lz;
+    return lo + (hi - lo) * (1 - (y - top) / (H - top - bot)); };
+  const clamp = () => { const span = S.lz.hi - S.lz.lo, minSpan = s.price * 0.004, maxSpan = Math.max(fullHi - fullLo, s.price * 0.02) * 1.3;
+    const k = Math.min(maxSpan, Math.max(minSpan, span)) / span, c = (S.lz.hi + S.lz.lo) / 2;
+    S.lz = {lo: c - (c - S.lz.lo) * k, hi: c + (S.lz.hi - c) * k}; };
+  const pts = new Map(); let start = null, moved = false;
+  svg.onpointerdown = e => { svg.setPointerCapture(e.pointerId); pts.set(e.pointerId, e.clientY); moved = false; S.lgest = true;
+    start = {lz: {...S.lz}, ys: [...pts.values()]}; };
+  svg.onpointermove = e => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, e.clientY); const ys = [...pts.values()];
+    const r = svg.getBoundingClientRect(), perPx = (start.lz.hi - start.lz.lo) / r.height * (H / (H - top - bot));
+    if (ys.length >= 2 && start.ys.length >= 2) {
+      const d0 = Math.abs(start.ys[0] - start.ys[1]) || 1, d1 = Math.abs(ys[0] - ys[1]) || 1, k = d0 / d1;
+      const c = (start.lz.hi + start.lz.lo) / 2, half = (start.lz.hi - start.lz.lo) / 2 * k;
+      S.lz = {lo: c - half, hi: c + half}; moved = true;
+    } else if (ys.length === 1) {
+      const dy = ys[0] - start.ys[0]; if (Math.abs(dy) > 6) moved = true;
+      S.lz = {lo: start.lz.lo + dy * perPx, hi: start.lz.hi + dy * perPx};
+    }
+    clamp(); S.lgest = false; renderGrid(); S.lgest = true; };
+  svg.onpointerup = svg.onpointercancel = e => { const wasTap = !moved && pts.size === 1; pts.delete(e.pointerId);
+    if (pts.size) { start = {lz: {...S.lz}, ys: [...pts.values()]}; return; }
+    S.lgest = false;
+    if (wasTap) { const p = toP(e.clientY), tol = (S.lz.hi - S.lz.lo) * 0.025; let best = null, bd = 1e9;
+      det.forEach((d, i) => { const dd = Math.abs(d.p - p); if (dd < bd && dd <= tol) { bd = dd; best = i; } });
+      S.lsel = best === S.lsel ? null : best; }
+    renderGrid(); };
+  document.querySelectorAll("[data-lz]").forEach(b => b.onclick = () => {
+    const c = (S.lz.hi + S.lz.lo) / 2, half = (S.lz.hi - S.lz.lo) / 2, k = b.dataset.lz;
+    if (k === "in") S.lz = {lo: c - half / 1.6, hi: c + half / 1.6};
+    else if (k === "out") S.lz = {lo: c - half * 1.6, hi: c + half * 1.6};
+    else if (k === "price") S.lz = {lo: s.price * 0.97, hi: s.price * 1.03};
+    else { const pad = (fullHi - fullLo) * 0.06 || s.price * 0.01; S.lz = {lo: fullLo - pad, hi: fullHi + pad}; }
+    clamp(); renderGrid(); });
 }
 
 /* =====================================================================
