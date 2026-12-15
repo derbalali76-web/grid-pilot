@@ -688,7 +688,7 @@ class Engine:
                 n = int((D(lo_n) + D(hi_n - lo_n) * f).to_integral_value())
                 if getattr(self.s, "LONG_GUARD", False) and self.long_down():
                     # هبوط طويل المدى (السعر تحت متوسط أسبوع): لا تقليص للطبقات حتى في الهدوء
-                    n = max(n, int(self.s.GRID_LAYERS))
+                    n = max(n, int(getattr(self.s, "LONG_GUARD_LAYERS", 20)))
                 cur = getattr(self, "smart_n", None)
                 if cur is None or abs(n - cur) >= int(getattr(self.s, "LAYER_HYST", 3)):
                     if cur is not None:

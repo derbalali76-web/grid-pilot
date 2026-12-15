@@ -33,6 +33,14 @@ LAYERS_MIN = 10
 LAYERS_MAX = 25
 # رد فعل فوري على هبوط سريع (FAST_DROP_PERCENT خلال 15 دقيقة)
 FAST_REACT = True
+# النسخة المدمجة: لا تقليص للطبقات تحت متوسط الأسبوع + شبكة ذكية بالاتجاه + بيع متحرك
+LONG_GUARD = True
+LONG_GUARD_LAYERS = 20
+LONG_HOURS = 168
+GRID_DIR_AWARE = True
+GRID_SELL_MAX = 2.0
+G2_MIN_TREND = 0.3
+GRID_SELL_TRAIL = True
 FAST_TREND = 0.6
 FAST_COOLDOWN_SEC = 1800
 FAST_DROP_PERCENT = 0.8      # هبوط خلال 15 دقيقة يطلق رد الفعل السريع
