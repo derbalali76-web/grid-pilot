@@ -613,6 +613,20 @@ class Engine:
         g = D(getattr(self.s, "GRID_TIER_GROWTH", 1) or 1)
         return self.step_pct("GRID") * (g ** max(0, depth - 1))
 
+    def long_down(self):
+        """هل السعر تحت متوسط آخر LONG_HOURS ساعة (اتجاه هابط طويل)؟ يُحدَّث كل ساعة."""
+        now = time.time()
+        if now - getattr(self, "_long_at", 0) >= 3600:
+            self._long_at = now
+            try:
+                k = self.ex.hourly_candles(int(getattr(self.s, "LONG_HOURS", 168)))
+                if len(k) >= 24:
+                    avg = sum((c for _, _, c in k), ZERO) / D(len(k))
+                    self._long_down = k[-1][2] < avg
+            except Exception as e:
+                log.warning("Long trend data error: %s", e)
+        return getattr(self, "_long_down", False)
+
     def update_regime(self):
         """يقيس حالة السوق كل ساعة: ATR (قوة التذبذب) + Efficiency Ratio (عرضي أم اتجاه)."""
         auto = str(getattr(self.s, "STEP_MODE", "MANUAL")).upper() == "AUTO"
@@ -672,6 +686,9 @@ class Engine:
                 self.smart_f = f
                 lo_n, hi_n = int(getattr(self.s, "LAYERS_MIN", 8)), int(getattr(self.s, "LAYERS_MAX", 30))
                 n = int((D(lo_n) + D(hi_n - lo_n) * f).to_integral_value())
+                if getattr(self.s, "LONG_GUARD", False) and self.long_down():
+                    # هبوط طويل المدى (السعر تحت متوسط أسبوع): لا تقليص للطبقات حتى في الهدوء
+                    n = max(n, int(self.s.GRID_LAYERS))
                 cur = getattr(self, "smart_n", None)
                 if cur is None or abs(n - cur) >= int(getattr(self.s, "LAYER_HYST", 3)):
                     if cur is not None:
@@ -685,7 +702,7 @@ class Engine:
                 # اتجاه النافذة الأقوى (القصيرة إن كانت هي من كشف الاتجاه)
                 up = (sc[-1] > sc[0]) if er_s > er else (closes[-1] > closes[0])
                 self.regime_dir = "up" if up else "down"
-                if up:   # صعود: الشراء قريب ليلحق بالسعر، والبيع يتسع مع قوة الصعود
+                if up and trend >= D(str(getattr(self.s, "G2_MIN_TREND", 0))):   # صعود حقيقي: الشراء قريب، والبيع يتسع مع قوة الصعود
                     step = base
                     smax = D(str(getattr(self.s, "GRID_SELL_MAX", 1.0))) / HUNDRED
                     self.dyn_sell_step = min(hi, base + (smax - base) * trend)
