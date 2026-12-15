@@ -541,7 +541,7 @@ class Engine:
             "dyn_sell_step": None if self.dyn_sell_step is None else str(self.dyn_sell_step), "regime": self.regime,
             "hedge_trigger": None if self.hedge_trigger is None else str(self.hedge_trigger),
             "sell_grid": self.sg,
-            "stable_blocked": self.stable_blocked, "daily_log": self.daily_log[-60:],
+            "stable_blocked": self.stable_blocked, "daily_log": self.daily_log[-400:],
             "saved_at": time.time(),
         }
 
@@ -1907,7 +1907,7 @@ class Engine:
                 profit = float(self.realized - self.day_start_realized)
                 cycles = self.cycles - self.day_start_cycles
                 self.daily_log.append([int(self.day_key), round(profit, 2), cycles])
-                self.daily_log = self.daily_log[-60:]
+                self.daily_log = self.daily_log[-400:]
                 m = self.market_snapshot()
                 names = {"range": "عرضي", "up": "صعود", "down": "هبوط", "deep": "هبوط عميق", "rotate": "تدوير", "recover": "تعافٍ"}
                 self.notify("success", "ملخص أمس",
@@ -1988,7 +1988,7 @@ class Engine:
             "base_ratio": float(base_val / equity * HUNDRED) if equity > 0 else 0.0,
             "market": self.market_snapshot(),
             "today_profit": float(self.realized - self.day_start_realized), "today_cycles": self.cycles - self.day_start_cycles,
-            "daily": self.daily_log[-14:], "coin_ratio": float(self.coin_ratio() * 100) if self.f else 0.0,
+            "daily": self.daily_log[-400:], "coin_ratio": float(self.coin_ratio() * 100) if self.f else 0.0,
             "stable": {"blocked": self.stable_blocked, "price": None if self.stable_price is None else float(self.stable_price)},
             "boost": {"enabled": bool(getattr(self.s, "RANGE_BOOST_ENABLED", False)), **self.boost_info,
                       "mult": float(self.boost_mult), "value": float(self.order_value() * self.boost_mult),
