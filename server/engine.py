@@ -659,11 +659,10 @@ class Engine:
                 if cur is None or abs(n - cur) >= int(getattr(self.s, "LAYER_HYST", 3)):
                     if cur is not None:
                         log.info("Smart layers %s → %s (daily %.1f%%, trend %.2f)", cur, n, float(daily * 100), float(trend))
+                    prev_n = self.n_layers()
                     self.smart_n = n
-                    if self.initialized and (cur is not None or n != int(self.s.GRID_LAYERS)):
-                        self.force_resize = True
-                        self.pending_respace = True
-                        self.sync_layer_count()
+                    if self.initialized and n != prev_n:
+                        self.apply_layer_change(n > prev_n)
             self.regime_dir = "down" if closes[-1] < closes[0] else "up"
             if getattr(self.s, "GRID_DIR_AWARE", False):
                 # اتجاه النافذة الأقوى (القصيرة إن كانت هي من كشف الاتجاه)
@@ -697,6 +696,19 @@ class Engine:
         held = sum((max(ZERO, t.cost - base) for t in self.trades if t.kind == "GRID" and t.qty > 0), ZERO)
         return max(ZERO, (D(self.s.RESERVE_CAPITAL) - self.reserve_in_use) * pct - held)
 
+    def apply_layer_change(self, more):
+        """تغيير عدد الطبقات دون تجاوز الرصيد: عند الزيادة نصغّر الأوامر أولاً ثم نضيف، وعند النقص نحذف أولاً ثم نكبّر."""
+        if self.control != RUNNING or not self.can_buy():
+            self.pending_respace = True
+            return
+        self.force_resize = True
+        if more:
+            self.respace_buys()
+            self.sync_layer_count()
+        else:
+            self.sync_layer_count()
+            self.respace_buys()
+
     def fast_react(self, now):
         """رد فعل فوري على هبوط سريع: توسيع مسافات الشراء غير المنفذة + طبقات أكثر وأصغر، لمدة ساعة على الأقل."""
         ft = D(str(getattr(self.s, "FAST_TREND", 0.6)))
@@ -710,9 +722,11 @@ class Engine:
         if getattr(self.s, "SMART_LAYERS", False) and getattr(self, "smart_n", None):
             self.smart_f = max(getattr(self, "smart_f", ZERO), ft)
             lo_n, hi_n = int(getattr(self.s, "LAYERS_MIN", 8)), int(getattr(self.s, "LAYERS_MAX", 30))
+            prev_n = self.n_layers()
             self.smart_n = max(self.smart_n, int((D(lo_n) + D(hi_n - lo_n) * self.smart_f).to_integral_value()))
-            self.force_resize = True
-            self.sync_layer_count()
+            if self.initialized and self.smart_n != prev_n:
+                self.apply_layer_change(True)
+                return
         self.pending_respace = True
         log.info("Fast react: step %s, layers %s", self.dyn_step, self.n_layers())
 

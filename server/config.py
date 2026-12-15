@@ -27,6 +27,14 @@ GRID_STEP_PERCENT = 0.20
 
 # فارق شبكة القاع الفرعية (أصغر لالتقاط الارتدادات الخاطفة)
 BOTTOM_STEP_PERCENT = 1.0
+# طبقات ذكية: قليلة وكبيرة في الهدوء، كثيرة وصغيرة في الاتجاه/التذبذب (GRID_LAYERS يبقى قيمة البداية)
+SMART_LAYERS = True
+LAYERS_MIN = 10
+LAYERS_MAX = 25
+# رد فعل فوري على هبوط سريع (RANGE_BOOST_CRASH_PERCENT خلال 15 دقيقة)
+FAST_REACT = True
+FAST_TREND = 0.6
+FAST_COOLDOWN_SEC = 3600
 BOTTOM_ADAPTIVE = True       # فارق شراء الاحتياط يتسع مع قوة الاتجاه (1%→3%)
 BOTTOM_STEP_MAX = 3.0
 BOTTOM_TREND_K = 2
