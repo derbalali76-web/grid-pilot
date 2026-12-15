@@ -809,5 +809,34 @@
   "settings": {
    "TREND_Z": true
   }
+ },
+ "CUR2": {
+  "title": "الحالي المنشور",
+  "settings": {}
+ },
+ "CAP75": {
+  "title": "الحالي + سقف 75% على الكل",
+  "settings": {
+   "MAX_COIN_PERCENT": 75
+  }
+ },
+ "CAPG": {
+  "title": "الحالي + سقف 75% على الشبكة فقط",
+  "settings": {
+   "MAX_COIN_PERCENT": 75,
+   "CAP_GRID_ONLY": true
+  }
+ },
+ "NOSET": {
+  "title": "الحالي بدون قاعدة الاستقرار",
+  "settings": {
+   "SETTLE_ENABLED": false
+  }
+ },
+ "NOHOLD": {
+  "title": "الحالي بدون حارس الاحتياط",
+  "settings": {
+   "CRASH_HOLD_RESERVE": false
+  }
  }
 }

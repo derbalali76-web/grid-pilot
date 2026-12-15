@@ -1001,7 +1001,7 @@ class Engine:
         if not self.can_buy():
             return False
         cap = D(getattr(self.s, "MAX_COIN_PERCENT", 75) or 100) / HUNDRED
-        if cap < ONE and self.coin_ratio() >= cap:
+        if cap < ONE and (not getattr(self.s, "CAP_GRID_ONLY", False) or t.kind == "GRID") and self.coin_ratio() >= cap:
             return False  # سقف التعرض: لا تتحول كل الأموال إلى عملة
         if self.open_order_count() >= int(getattr(self.s, "MAX_OPEN_ORDERS", 150) or 150):
             return False  # حد أوامر المنصة: الأولوية لأوامر البيع
