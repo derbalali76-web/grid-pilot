@@ -606,7 +606,6 @@ const FIELDS = [
   {sec: "cap", items: [
     {k: "ACTIVE_CAPITAL", t: "num", step: 500, min: 10, u: "$", label: "مال التداول"},
     {k: "RESERVE_CAPITAL", t: "num", step: 500, min: 0, u: "$", label: "الاحتياط"},
-    {k: "GRID_LAYERS", t: "int", step: 1, min: 1, label: "عدد الصفقات"},
   ]},
   {sec: "profit", items: [
     {k: "COMPOUND_MODE", t: "seg", opts: [["LAYERS", "صفقات جديدة"], ["OFF", "رصيد"]], label: "ربح الشبكة يصبح"},
@@ -728,10 +727,11 @@ function renderSettings() {
   };
   S.setTab = S.setTab || "cap";
   const rows = FIELDS.filter(g => g.sec === S.setTab).flatMap(g => g.items).map(row).join("");
-  const ov = (+d.ACTIVE_CAPITAL || 0) / Math.max(1, +d.GRID_LAYERS || 1), mk = s.market || {};
+  const nL = Math.max(1, +s.layers || +d.GRID_LAYERS || 1);
+  const ov = (+d.ACTIVE_CAPITAL || 0) / nL, mk = s.market || {};
   const info = {
-    cap: `<div class="sinfo"><div><span>قيمة الصفقة</span><b class="num">$${nf(ov, 0)}</b></div><div><span>ربح الصفقة الآن</span><b class="num pos">$${nf(ov * (mk.mult || 1) * (mk.step || 0.2) / 100, 2)}</b></div></div>
-      <div class="snote" style="margin-top:12px">المسافة بين الصفقات وحجمها يتغيران تلقائياً حسب السوق.</div>`,
+    cap: `<div class="sinfo" style="grid-template-columns:repeat(3,1fr)"><div><span>الصفقات الآن</span><b class="num">${nL}</b></div><div><span>قيمة الصفقة</span><b class="num">$${nf(ov, 0)}</b></div><div><span>ربح الصفقة الآن</span><b class="num pos">$${nf(ov * (mk.mult || 1) * (mk.step || 0.2) / 100, 2)}</b></div></div>
+      <div class="snote" style="margin-top:12px">عدد الصفقات تلقائي (10–25): قليلة وكبيرة حين يهدأ السوق، كثيرة وصغيرة حين يتحرك. المسافة بينها تتغير تلقائياً أيضاً.</div>`,
     profit: `<div class="snote" style="margin-top:12px">صفقات جديدة = ربحك يكبر مع الوقت. تخفيض العالق = تُباع الصفقات العالقة أسرع.</div>`,
     general: "",
   }[S.setTab];
@@ -754,7 +754,7 @@ function renderSettings() {
   <div class="savebar ${dirty ? "" : "hidden"}"><button class="btn primary" id="saveBtn">حفظ وإرسال للبوت</button></div>`;
 
   const allF = FIELDS.flatMap(g => g.items);
-  const setVal = (k, v) => { d[k] = v; $(".savebar").classList.remove("hidden"); if (k === "ACTIVE_CAPITAL" || k === "GRID_LAYERS") { const c = document.activeElement; renderSettings(); } };
+  const setVal = (k, v) => { d[k] = v; $(".savebar").classList.remove("hidden"); if (k === "ACTIVE_CAPITAL") { const c = document.activeElement; renderSettings(); } };
   el.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { S.setTab = b.dataset.st; renderSettings(); });
   el.querySelectorAll("[data-style]").forEach(b => b.onclick = () => {
     applyStyle(d, b.dataset.style, (+d.ACTIVE_CAPITAL || 0) + (+d.RESERVE_CAPITAL || 0));
@@ -788,7 +788,7 @@ function renderSettings() {
 function updateSummary() {
   const d = S.draft, box = $("#sumBox"); if (!d || !box) return;
   const m = S.status?.market || {};
-  const ov = (+d.ACTIVE_CAPITAL || 0) / Math.max(1, +d.GRID_LAYERS || 1);
+  const ov = (+d.ACTIVE_CAPITAL || 0) / Math.max(1, +S.status?.layers || +d.GRID_LAYERS || 1);
   const total = (+d.ACTIVE_CAPITAL || 0) + (+d.RESERVE_CAPITAL || 0);
   const now = ov * (m.mult || 1) * (m.step || 0.2) / 100;
   const st = (MSTATE[m.state] || MSTATE.range)[0];
