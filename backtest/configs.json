@@ -653,5 +653,35 @@
    "CALM_BOOST_MAX": 20,
    "CALM_RESERVE_PERCENT": 100
   }
+ },
+ "L15": {
+  "title": "15 طبقة ثابتة",
+  "settings": {
+   "GRID_LAYERS": 15
+  }
+ },
+ "L20": {
+  "title": "20 طبقة ثابتة",
+  "settings": {
+   "GRID_LAYERS": 20
+  }
+ },
+ "LS1": {
+  "title": "طبقات ذكية 8–30",
+  "settings": {
+   "GRID_LAYERS": 20,
+   "SMART_LAYERS": true,
+   "LAYERS_MIN": 8,
+   "LAYERS_MAX": 30
+  }
+ },
+ "LS2": {
+  "title": "طبقات ذكية 10–25",
+  "settings": {
+   "GRID_LAYERS": 20,
+   "SMART_LAYERS": true,
+   "LAYERS_MIN": 10,
+   "LAYERS_MAX": 25
+  }
  }
 }

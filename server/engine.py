@@ -643,6 +643,25 @@ class Engine:
             step = min(hi, base * (ONE + D(3) * trend))      # الشراء: يتسع فقط حين يبدأ اتجاه حقيقي
             self.dyn_sell_step = min(hi, base)              # البيع: يتبع التذبذب فقط
             self.trend_strength = trend
+            if getattr(self.s, "SMART_LAYERS", False):
+                # الطبقات الذكية: قليلة وكبيرة في الهدوء، كثيرة وصغيرة كلما قوي الاتجاه أو التذبذب
+                daily = atr * D("4.9")                       # الحركة اليومية المتوقعة
+                vol = min(ONE, max(ZERO, (daily - D("0.02")) / D("0.08")))   # 2% → 0 ، 10% → 1
+                f = max(trend, vol)
+                # يرتفع فوراً (حماية) وينخفض ببطء (نصف عمر ~2 ساعة) لتفادي الإلغاءات المتكررة
+                f = max(f, getattr(self, "smart_f", f) * D("0.92"))
+                self.smart_f = f
+                lo_n, hi_n = int(getattr(self.s, "LAYERS_MIN", 8)), int(getattr(self.s, "LAYERS_MAX", 30))
+                n = int((D(lo_n) + D(hi_n - lo_n) * f).to_integral_value())
+                cur = getattr(self, "smart_n", None)
+                if cur is None or abs(n - cur) >= int(getattr(self.s, "LAYER_HYST", 3)):
+                    if cur is not None:
+                        log.info("Smart layers %s → %s (daily %.1f%%, trend %.2f)", cur, n, float(daily * 100), float(trend))
+                    self.smart_n = n
+                    if self.initialized and (cur is not None or n != int(self.s.GRID_LAYERS)):
+                        self.force_resize = True
+                        self.pending_respace = True
+                        self.sync_layer_count()
             self.regime_dir = "down" if closes[-1] < closes[0] else "up"
             if getattr(self.s, "GRID_DIR_AWARE", False):
                 # اتجاه النافذة الأقوى (القصيرة إن كانت هي من كشف الاتجاه)
@@ -767,9 +786,15 @@ class Engine:
             return base * self.boost_mult
         return base
 
+    def n_layers(self):
+        """عدد طبقات الشبكة: ثابت من الإعدادات، أو ذكي يتبع المسافة التي يجب تغطيتها."""
+        if getattr(self.s, "SMART_LAYERS", False) and getattr(self, "smart_n", None):
+            return int(self.smart_n)
+        return int(self.s.GRID_LAYERS)
+
     def order_value(self, kind="GRID"):
         if kind == "GRID":
-            return (D(self.s.ACTIVE_CAPITAL) + self.capital_bonus) / D(max(1, int(self.s.GRID_LAYERS)))
+            return (D(self.s.ACTIVE_CAPITAL) + self.capital_bonus) / D(max(1, self.n_layers()))
         return self.bottom_order_value()
 
     def bottom_order_value(self):
@@ -1053,7 +1078,8 @@ class Engine:
             level = level * (ONE - gap)
             new_price = floor_step(level, self.f.tick)
             # لا نحرك الأمر إلا إذا ابتعد عن مكانه الصحيح بأكثر من نصف فجوته (تقليل الإلغاءات)
-            if abs(new_price - t.buy_price) <= max(self.f.tick * 2, new_price * gap / 2):
+            resize = getattr(self, "force_resize", False) and abs(t.order_value - self.order_value("GRID")) > t.order_value * D("0.1")
+            if not resize and abs(new_price - t.buy_price) <= max(self.f.tick * 2, new_price * gap / 2):
                 continue
             if t.status == BUY_OPEN and self._cancel(t) == "FILLED":
                 continue
@@ -1061,6 +1087,7 @@ class Engine:
                 t.buy_price, t.order_value = new_price, self.order_value("GRID")
                 self.place_buy(t)
                 moved += 1
+        self.force_resize = False
         if moved:
             log.info("Respaced %d buy orders at step %.3f%% (lowest %s)", moved, self.step_pct("GRID") * 100, level)
 
@@ -1070,7 +1097,7 @@ class Engine:
         self.update_regime()
         ov = self.order_value("GRID")
         level = bid
-        for i in range(1, int(self.s.GRID_LAYERS) + 1):
+        for i in range(1, self.n_layers() + 1):
             level = level * (ONE - self.layer_gap(i))
             price = floor_step(level, self.f.tick)
             t = self.new_trade("GRID", price, ov)
@@ -1078,16 +1105,16 @@ class Engine:
             time.sleep(0.05)
         self.initialized = True
         self.started_at = time.time()
-        log.info("Grid initialized: %s layers, order value %.2f", self.s.GRID_LAYERS, ov)
+        log.info("Grid initialized: %s layers, order value %.2f", self.n_layers(), ov)
         self.notify("success", "تم إطلاق الشبكة",
-                    f"{self.symbol}: {self.s.GRID_LAYERS} طبقة × {ov:.2f}$ "
+                    f"{self.symbol}: {self.n_layers()} طبقة × {ov:.2f}$ "
                     f"({'محاكاة' if self.dry_run else 'حقيقي'})", True)
 
     def sync_layer_count(self):
         """يطابق عدد الطبقات مع الإعدادات بعد تعديل GRID_LAYERS أو ACTIVE_CAPITAL."""
         if not self.initialized or self.control != RUNNING:
             return
-        target = int(self.s.GRID_LAYERS) + int(self.extra_layers)
+        target = self.n_layers() + int(self.extra_layers)
         slots = self.slots("GRID")
         step = self.step_pct("GRID")
         while len(slots) < target:
