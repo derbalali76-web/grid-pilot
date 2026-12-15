@@ -467,6 +467,9 @@ class Engine:
             self.offset_pool = ZERO
             self.compound_pending = ZERO
         self.fund_withdrawn = D(st.get("fund_withdrawn", "0"))
+        if not st.get("fund_rebased"):
+            # مرة واحدة: كل الأرباح المحققة السابقة (غير المستثمرة وغير المسحوبة) تدخل الصندوق
+            self.fund = max(self.fund, self.realized - self.capital_bonus - self.fund_withdrawn)
         self.capital_bonus = D(st.get("capital_bonus", "0"))
         self.extra_layers = st.get("extra_layers", 0)
         self.reserve_in_use = D(st.get("reserve_in_use", "0"))
@@ -533,7 +536,7 @@ class Engine:
             "bottom_profit_total": str(self.bottom_profit_total),
             "offset_pool": str(self.offset_pool), "offset_used_total": str(self.offset_used_total),
             "compound_pending": str(self.compound_pending), "capital_bonus": str(self.capital_bonus),
-            "fund": str(self.fund), "fund_withdrawn": str(self.fund_withdrawn),
+            "fund": str(self.fund), "fund_withdrawn": str(self.fund_withdrawn), "fund_rebased": True,
             "extra_layers": self.extra_layers, "reserve_in_use": str(self.reserve_in_use),
             "fee_frozen": self.fee_frozen,
             "maker_fee": None if self.maker_fee is None else str(self.maker_fee),
