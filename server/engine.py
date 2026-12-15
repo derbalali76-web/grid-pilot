@@ -184,6 +184,10 @@ class LiveExchange:
         q = self.client.get_asset_balance(asset=f.quote) or {}
         return (D(b.get("free")) + D(b.get("locked")), D(q.get("free")) + D(q.get("locked")))
 
+    def free_quote(self, f):
+        q = self.client.get_asset_balance(asset=f.quote) or {}
+        return D(q.get("free") or "0")
+
 
 # ----------------------------------------------------------------------
 # طبقة المحاكاة الحية: أسعار Binance الحقيقية + دفتر أوامر افتراضي
@@ -313,6 +317,9 @@ class PaperExchange:
     def balances(self, f):
         return (self._g("base") + self._g("base_locked"),
                 self._g("quote") + self._g("quote_locked"))
+
+    def free_quote(self, f):
+        return self._g("quote")
 
 
 # ----------------------------------------------------------------------
@@ -1042,6 +1049,7 @@ class Engine:
             t.order_value = self.grid_buy_value(t)
         f = self.f
         price = floor_step(t.buy_price, f.tick)
+        shrunk = False
         for _ in range(int(self.s.MAX_REPRICE_ATTEMPTS)):
             if price <= 0:
                 return False
@@ -1058,6 +1066,17 @@ class Engine:
                     self.bid, self.ask = self.ex.book()
                     price = min(price - f.tick, floor_step(self.bid, f.tick))
                     continue
+                if "insufficient" in str(e).lower() and not shrunk:
+                    # الرصيد الحر أقل من حجم الأمر (غالباً بسبب التكبير): نضعه بالمتاح بدل ترك الطبقة فارغة
+                    try:
+                        free = self.ex.free_quote(f) * D("0.995")
+                    except Exception:
+                        free = ZERO
+                    if free >= f.min_notional * D("1.05") and free < qty * price:
+                        shrunk = True
+                        t.order_value = free
+                        log.info("BUY #%s: shrunk to free balance %.2f $", t.id, free)
+                        continue
                 self.set_error(f"BUY #{t.id}: {e}")
                 if "insufficient" in str(e).lower():
                     t.retry_at = time.time() + 60          # هذه الصفقة: بعد دقيقة
