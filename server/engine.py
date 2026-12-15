@@ -684,6 +684,12 @@ class Engine:
             sc = closes[-4:]
             sp = sum((abs(sc[i] - sc[i - 1]) for i in range(1, len(sc))), ZERO)
             er_s = abs(sc[-1] - sc[0]) / sp if sp > 0 else ZERO
+            if getattr(self.s, "TREND_Z", False):
+                # الاتجاه القصير يُقبل فقط إذا كانت الحركة أكبر من الضجيج المتوقع:
+                # z = |الحركة خلال 3 ساعات| ÷ (التذبذب الساعي × √3) — حركة عادية ≈ 1، اتجاه حقيقي ≥ 2
+                z = abs(sc[-1] - sc[0]) / sc[0] / (atr * D(3).sqrt()) if atr > 0 else ZERO
+                zmin, zmax = D(str(getattr(self.s, "TREND_Z_MIN", 1.2))), D(str(getattr(self.s, "TREND_Z_FULL", 2.5)))
+                er_s = er_s * min(ONE, max(ZERO, (z - zmin) / (zmax - zmin)))
             er_eff = max(er, er_s)
             tick_floor = D(3) * self.f.tick / closes[-1] if self.f else ZERO
             frac = D(str(getattr(self.s, "STEP_SIGMA_FRACTION", 0.5)))

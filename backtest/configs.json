@@ -799,5 +799,15 @@
    "SMART_LAYERS": true,
    "LONG_GUARD": true
   }
+ },
+ "NOW": {
+  "title": "الحالي المنشور",
+  "settings": {}
+ },
+ "Z": {
+  "title": "الحالي + مرشح الضجيج للاتجاه القصير",
+  "settings": {
+   "TREND_Z": true
+  }
  }
 }
