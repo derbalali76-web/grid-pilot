@@ -559,6 +559,35 @@ function renderGrid() {
   if (S.lgest) return;
   const s = S.status, el = $("#tab-grid");
   if (!s) { el.innerHTML = `<div class="skeleton">—</div>`; return; }
+  const LD = ladderParts(s);
+  const stuck = (s.stuck || []).map(t => {
+    const m = (s.settings?.STUCK_EXIT_PROFIT_PERCENT ?? 0.2) / 100;
+    const need = Math.max(0.0001, t.buy * t.qty - s.price * t.qty / (1 + m)); // الخصم اللازم للبيع عند السعر الحالي
+    const prog = Math.max(0, Math.min(100, t.offset / need * 100));
+    return `<div class="stuck-item"><div><b class="num">#${t.id}</b> <span class="tag">عالقة</span>
+        <div class="muted num" style="margin-top:4px">${nf(t.buy, pdec(t.buy))} → ${nf(t.sell, pdec(t.sell))}</div>
+        <div class="bar"><i style="width:${prog.toFixed(0)}%"></i></div></div>
+      <div style="text-align:left"><b class="neg num">+${nf(t.dist, 1)}%</b><div class="muted">خصم ${usd(t.offset)}</div></div></div>`;
+  }).join("");
+
+  el.innerHTML = `
+  <div class="card"><h3>خريطة الشبكة <span class="muted">${s.open_buys} شراء • ${s.open_sells} بيع</span></h3><div id="ladWrap">${LD.html}</div>
+    <div class="legend" style="display:grid;grid-template-columns:1fr 1fr;margin-top:10px">
+      <div><i style="background:var(--green)"></i>أوامر شراء</div><div><i style="background:var(--gold)"></i>أوامر بيع</div>
+      <div><i style="background:var(--blue)"></i>شراء الاحتياط</div><div><i style="background:var(--violet)"></i>بيع الاحتياط</div></div></div>
+  <div class="card"><h3>منحنى الأرباح <span class="num" style="color:var(--gold2)">${usd(s.realized + s.offset_pool)}</span></h3>${profitChart(s.history)}</div>
+  ${(s.daily || []).length ? `<div class="card"><h3>آخر الأيام</h3><div class="days">${(s.daily || []).slice(-7).reverse().map(([d, p, c]) => {
+      const dt = new Date(d * 864e5).toLocaleDateString("ar-DZ", {weekday: "short", day: "numeric", month: "numeric"});
+      const mx = Math.max(1, ...(s.daily || []).slice(-7).map(x => Math.abs(x[1])));
+      return `<div class="day"><span>${dt}</span><i style="width:${Math.abs(p) / mx * 100}%;background:${p >= 0 ? "var(--green)" : "var(--red)"}"></i><b class="num ${p >= 0 ? "pos" : "neg"}">${usd(p)}</b><small class="num">${c}</small></div>`;
+    }).join("")}</div></div>` : ""}
+  <div class="card"><h3>الصفقات العالقة <span class="num">${s.stuck_count}</span></h3>
+    ${stuck || `<div class="muted">لا توجد صفقات عالقة. ✓</div>`}
+    ${s.stuck_count ? `<div class="muted" style="margin-top:10px;line-height:1.7">أرباح الاحتياط والتدوير تدخل صندوق الأرباح، وتقرر من اللوحة ماذا تفعل بها.</div>` : ""}
+  </div>`;
+  ladderEvents(LD.det, s, LD.fullLo, LD.fullHi);
+}
+function ladderParts(s) {
   const L = s.ladder || {};
   const det = (L.detail && L.detail.length) ? L.detail : [
     ...(L.buys||[]).map(p => ({k: "B", p})), ...(L.sells||[]).map(p => ({k: "S", p})), ...(L.stuck||[]).map(p => ({k: "X", p})),
@@ -598,34 +627,14 @@ function renderGrid() {
       ${sel.v != null ? `<div><span>القيمة</span><b class="num">${usd(sel.v)}</b></div>` : ""}
       ${isSell && sel.b ? `<div><span>اشتُري عند</span><b class="num">${nf(sel.b, pdec(sel.b))}</b></div>` : ""}
       ${prof != null ? `<div><span>ربح متوقع</span><b class="num ${prof >= 0 ? "pos" : "neg"}">${usd(prof)}</b></div>` : ""}</div></div>`; })();
-  const stuck = (s.stuck || []).map(t => {
-    const m = (s.settings?.STUCK_EXIT_PROFIT_PERCENT ?? 0.2) / 100;
-    const need = Math.max(0.0001, t.buy * t.qty - s.price * t.qty / (1 + m)); // الخصم اللازم للبيع عند السعر الحالي
-    const prog = Math.max(0, Math.min(100, t.offset / need * 100));
-    return `<div class="stuck-item"><div><b class="num">#${t.id}</b> <span class="tag">عالقة</span>
-        <div class="muted num" style="margin-top:4px">${nf(t.buy, pdec(t.buy))} → ${nf(t.sell, pdec(t.sell))}</div>
-        <div class="bar"><i style="width:${prog.toFixed(0)}%"></i></div></div>
-      <div style="text-align:left"><b class="neg num">+${nf(t.dist, 1)}%</b><div class="muted">خصم ${usd(t.offset)}</div></div></div>`;
-  }).join("");
-
-  el.innerHTML = `
-  <div class="card"><h3>خريطة الشبكة <span class="muted">${s.open_buys} شراء • ${s.open_sells} بيع</span></h3>${svg}
+  return {det, fullLo, fullHi, html: `${svg}
     <div class="lzbar"><button data-lz="in">＋</button><button data-lz="out">－</button><button data-lz="price">حول السعر</button><button data-lz="all">الكل</button></div>
-    ${info}
-    <div class="legend" style="display:grid;grid-template-columns:1fr 1fr;margin-top:10px">
-      <div><i style="background:var(--green)"></i>أوامر شراء</div><div><i style="background:var(--gold)"></i>أوامر بيع</div>
-      <div><i style="background:var(--blue)"></i>شراء الاحتياط</div><div><i style="background:var(--violet)"></i>بيع الاحتياط</div></div></div>
-  <div class="card"><h3>منحنى الأرباح <span class="num" style="color:var(--gold2)">${usd(s.realized + s.offset_pool)}</span></h3>${profitChart(s.history)}</div>
-  ${(s.daily || []).length ? `<div class="card"><h3>آخر الأيام</h3><div class="days">${(s.daily || []).slice(-7).reverse().map(([d, p, c]) => {
-      const dt = new Date(d * 864e5).toLocaleDateString("ar-DZ", {weekday: "short", day: "numeric", month: "numeric"});
-      const mx = Math.max(1, ...(s.daily || []).slice(-7).map(x => Math.abs(x[1])));
-      return `<div class="day"><span>${dt}</span><i style="width:${Math.abs(p) / mx * 100}%;background:${p >= 0 ? "var(--green)" : "var(--red)"}"></i><b class="num ${p >= 0 ? "pos" : "neg"}">${usd(p)}</b><small class="num">${c}</small></div>`;
-    }).join("")}</div></div>` : ""}
-  <div class="card"><h3>الصفقات العالقة <span class="num">${s.stuck_count}</span></h3>
-    ${stuck || `<div class="muted">لا توجد صفقات عالقة. ✓</div>`}
-    ${s.stuck_count ? `<div class="muted" style="margin-top:10px;line-height:1.7">أرباح الاحتياط والتدوير تدخل صندوق الأرباح، وتقرر من اللوحة ماذا تفعل بها.</div>` : ""}
-  </div>`;
-  ladderEvents(det, s, fullLo, fullHi);
+    ${info}`};
+}
+// تحديث الخريطة وحدها (سريع) بدل إعادة رسم التبويب كاملاً
+function redrawLadder() {
+  const s = S.status, w = $("#ladWrap"); if (!s || !w) return;
+  const LD = ladderParts(s); w.innerHTML = LD.html; ladderEvents(LD.det, s, LD.fullLo, LD.fullHi);
 }
 // لمس خط = تفاصيله • إصبعان = تكبير/تصغير • سحب = تنقل
 function ladderEvents(det, s, fullLo, fullHi) {
@@ -636,7 +645,10 @@ function ladderEvents(det, s, fullLo, fullHi) {
   const clamp = () => { const span = S.lz.hi - S.lz.lo, minSpan = s.price * 0.004, maxSpan = Math.max(fullHi - fullLo, s.price * 0.02) * 1.3;
     const k = Math.min(maxSpan, Math.max(minSpan, span)) / span, c = (S.lz.hi + S.lz.lo) / 2;
     S.lz = {lo: c - (c - S.lz.lo) * k, hi: c + (S.lz.hi - c) * k}; };
-  const pts = new Map(); let start = null, moved = false;
+  const pts = new Map(); let start = null, moved = false, raf = 0;
+  const draw = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; S.lgest = false; redrawLadder(); S.lgest = true; }); };
+  const pick = (clientY) => { const p = toP(clientY), tol = (S.lz.hi - S.lz.lo) * 0.03; let best = null, bd = 1e9;
+    det.forEach((d, i) => { const dd = Math.abs(d.p - p); if (dd < bd && dd <= tol) { bd = dd; best = i; } }); return best; };
   svg.onpointerdown = e => { svg.setPointerCapture(e.pointerId); pts.set(e.pointerId, e.clientY); moved = false; S.lgest = true;
     start = {lz: {...S.lz}, ys: [...pts.values()]}; };
   svg.onpointermove = e => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, e.clientY); const ys = [...pts.values()];
@@ -644,26 +656,24 @@ function ladderEvents(det, s, fullLo, fullHi) {
     if (ys.length >= 2 && start.ys.length >= 2) {
       const d0 = Math.abs(start.ys[0] - start.ys[1]) || 1, d1 = Math.abs(ys[0] - ys[1]) || 1, k = d0 / d1;
       const c = (start.lz.hi + start.lz.lo) / 2, half = (start.lz.hi - start.lz.lo) / 2 * k;
-      S.lz = {lo: c - half, hi: c + half}; moved = true;
+      S.lz = {lo: c - half, hi: c + half}; moved = true; clamp(); draw();
     } else if (ys.length === 1) {
-      const dy = ys[0] - start.ys[0]; if (Math.abs(dy) > 6) moved = true;
-      S.lz = {lo: start.lz.lo + dy * perPx, hi: start.lz.hi + dy * perPx};
-    }
-    clamp(); S.lgest = false; renderGrid(); S.lgest = true; };
+      const dy = ys[0] - start.ys[0];
+      if (!moved && Math.abs(dy) < 12) return;           // ارتعاش الإصبع ليس سحباً
+      moved = true; S.lz = {lo: start.lz.lo + dy * perPx, hi: start.lz.hi + dy * perPx}; clamp(); draw();
+    } };
   svg.onpointerup = svg.onpointercancel = e => { const wasTap = !moved && pts.size === 1; pts.delete(e.pointerId);
     if (pts.size) { start = {lz: {...S.lz}, ys: [...pts.values()]}; return; }
     S.lgest = false;
-    if (wasTap) { const p = toP(e.clientY), tol = (S.lz.hi - S.lz.lo) * 0.025; let best = null, bd = 1e9;
-      det.forEach((d, i) => { const dd = Math.abs(d.p - p); if (dd < bd && dd <= tol) { bd = dd; best = i; } });
-      S.lsel = best === S.lsel ? null : best; }
-    renderGrid(); };
+    if (wasTap) { const best = pick(e.clientY); S.lsel = best === S.lsel ? null : best; }
+    redrawLadder(); };
   document.querySelectorAll("[data-lz]").forEach(b => b.onclick = () => {
     const c = (S.lz.hi + S.lz.lo) / 2, half = (S.lz.hi - S.lz.lo) / 2, k = b.dataset.lz;
     if (k === "in") S.lz = {lo: c - half / 1.6, hi: c + half / 1.6};
     else if (k === "out") S.lz = {lo: c - half * 1.6, hi: c + half * 1.6};
     else if (k === "price") S.lz = {lo: s.price * 0.97, hi: s.price * 1.03};
     else { const pad = (fullHi - fullLo) * 0.06 || s.price * 0.01; S.lz = {lo: fullLo - pad, hi: fullHi + pad}; }
-    clamp(); renderGrid(); });
+    clamp(); redrawLadder(); });
 }
 
 /* =====================================================================
