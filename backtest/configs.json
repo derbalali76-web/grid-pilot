@@ -710,5 +710,25 @@
    "LAYERS_MAX": 25,
    "FAST_REACT": true
   }
+ },
+ "CUR": {
+  "title": "إعداد البوت الحالي (ذكية 10–25 + رد سريع 0.8%/30د)",
+  "settings": {
+   "GRID_LAYERS": 20
+  }
+ },
+ "CUR15": {
+  "title": "الحالي بحد أدنى 15 طبقة",
+  "settings": {
+   "GRID_LAYERS": 20,
+   "LAYERS_MIN": 15
+  }
+ },
+ "CUR20F": {
+  "title": "20 ثابتة + رد سريع 0.8%/30د",
+  "settings": {
+   "GRID_LAYERS": 20,
+   "SMART_LAYERS": false
+  }
  }
 }
