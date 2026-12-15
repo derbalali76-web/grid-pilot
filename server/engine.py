@@ -469,7 +469,7 @@ class Engine:
         self.fund_withdrawn = D(st.get("fund_withdrawn", "0"))
         if not st.get("fund_rebased"):
             # مرة واحدة: كل الأرباح المحققة السابقة (غير المستثمرة وغير المسحوبة) تدخل الصندوق
-            self.fund = max(self.fund, self.realized - self.capital_bonus - self.fund_withdrawn)
+            self.fund = max(self.fund, D(st.get("realized", "0")) - D(st.get("capital_bonus", "0")) - self.fund_withdrawn)
         self.capital_bonus = D(st.get("capital_bonus", "0"))
         self.extra_layers = st.get("extra_layers", 0)
         self.reserve_in_use = D(st.get("reserve_in_use", "0"))
