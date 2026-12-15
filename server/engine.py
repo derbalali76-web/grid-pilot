@@ -495,6 +495,7 @@ class Engine:
         self.boost_info = st.get("boost_info", {})
         self.boost_checked_at = 0.0
         self.boost_window = deque()
+        self.caution = {"fast": 0, "layers": 0, "min": 0, "checks": 0}   # إحصاء الحذر اليومي
         self.boost_paused_until = st.get("boost_paused_until", 0.0)
         self.hunt_cycles = st.get("hunt_cycles", 0)
         self.hedge_extra_qty = D(st.get("hedge_extra_qty", "0"))
@@ -645,6 +646,9 @@ class Engine:
             step = min(hi, base * (ONE + D(3) * trend))      # الشراء: يتسع فقط حين يبدأ اتجاه حقيقي
             self.dyn_sell_step = min(hi, base)              # البيع: يتبع التذبذب فقط
             self.trend_strength = trend
+            self.caution["checks"] += 1
+            if trend > 0 or time.time() < getattr(self, "fast_until", 0):
+                self.caution["min"] += 15          # الفحص كل 15 دقيقة تقريباً
             if getattr(self.s, "SMART_LAYERS", False):
                 # الطبقات الذكية: قليلة وكبيرة في الهدوء، كثيرة وصغيرة كلما قوي الاتجاه أو التذبذب
                 daily = atr * D("4.9")                       # الحركة اليومية المتوقعة
@@ -697,6 +701,7 @@ class Engine:
         return max(ZERO, (D(self.s.RESERVE_CAPITAL) - self.reserve_in_use) * pct - held)
 
     def apply_layer_change(self, more):
+        self.caution["layers"] += 1
         """تغيير عدد الطبقات دون تجاوز الرصيد: عند الزيادة نصغّر الأوامر أولاً ثم نضيف، وعند النقص نحذف أولاً ثم نكبّر."""
         if self.control != RUNNING or not self.can_buy():
             self.pending_respace = True
@@ -712,6 +717,7 @@ class Engine:
     def fast_react(self, now):
         """رد فعل فوري على هبوط سريع: توسيع مسافات الشراء غير المنفذة + طبقات أكثر وأصغر، لمدة ساعة على الأقل."""
         ft = D(str(getattr(self.s, "FAST_TREND", 0.6)))
+        self.caution["fast"] += 1
         self.fast_until = now + float(getattr(self.s, "FAST_COOLDOWN_SEC", 3600))
         lo = D(str(self.s.STEP_MIN_PERCENT)) / HUNDRED
         hi = D(str(self.s.STEP_MAX_PERCENT)) / HUNDRED
@@ -1975,8 +1981,13 @@ class Engine:
                 self.daily_log = self.daily_log[-400:]
                 m = self.market_snapshot()
                 names = {"range": "عرضي", "up": "صعود", "down": "هبوط", "deep": "هبوط عميق", "rotate": "تدوير", "recover": "تعافٍ"}
+                c = self.caution
+                tot_min = max(15, c["checks"] * 15)
+                log.info("Caution yesterday: fast=%d layer_changes=%d cautious=%d/%d min", c["fast"], c["layers"], c["min"], tot_min)
                 self.notify("success", "ملخص أمس",
-                            f"ربح {profit:.2f}$ • {cycles} دورة • عالق {sum(1 for t in self.trades if t.stuck)} • السوق: {names.get(m['state'], '')}", True)
+                            f"ربح {profit:.2f}$ • {cycles} دورة • عالق {sum(1 for t in self.trades if t.stuck)} • السوق: {names.get(m['state'], '')}"
+                            f" • حذر {c['min'] * 100 // tot_min}% من الوقت • رد سريع {c['fast']}×", True)
+                self.caution = {"fast": 0, "layers": 0, "min": 0, "checks": 0}
                 if (int(key) + 3) % 7 == 0 and len(self.daily_log) >= 2:  # بداية أسبوع (الاثنين UTC)
                     week = self.daily_log[-7:]
                     tot = sum(x[1] for x in week)
@@ -2052,7 +2063,7 @@ class Engine:
             "base_balance": float(base), "quote_balance": float(quote),
             "base_ratio": float(base_val / equity * HUNDRED) if equity > 0 else 0.0,
             "market": self.market_snapshot(),
-            "today_profit": float(self.realized - self.day_start_realized), "today_cycles": self.cycles - self.day_start_cycles,
+            "today_profit": float(self.realized - self.day_start_realized), "today_cycles": self.cycles - self.day_start_cycles, "caution": dict(self.caution),
             "daily": self.daily_log[-400:], "coin_ratio": float(self.coin_ratio() * 100) if self.f else 0.0,
             "stable": {"blocked": self.stable_blocked, "price": None if self.stable_price is None else float(self.stable_price)},
             "boost": {"enabled": bool(getattr(self.s, "RANGE_BOOST_ENABLED", False)), **self.boost_info,
@@ -2103,6 +2114,7 @@ class Engine:
             f" Offset pool: {s['offset_pool']:.4f} $  used: {s['offset_used']:.4f} $  Reserve in use: {s['reserve_in_use']:.2f} $",
             f" Orders     : buys {s['open_buys']} | sells {s['open_sells']} | pending {s['pending']} | STUCK {s['stuck_count']}",
             f" Equity     : {s['equity']:.2f} $  Unrealized: {s['unrealized']:.2f} $  Coin share: {s['base_ratio']:.1f}%",
+            f" Caution    : fast {s.get('caution', {}).get('fast', 0)} | layer changes {s.get('caution', {}).get('layers', 0)} | cautious {s.get('caution', {}).get('min', 0)}/{s.get('caution', {}).get('checks', 0) * 15} min",
             f" Fee guard  : maker={s['fee']['maker']}  {'FROZEN' if s['fee']['frozen'] else 'OK'}",
         ]
         for x in s["stuck"][:5]:
