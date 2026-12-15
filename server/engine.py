@@ -401,6 +401,7 @@ class Trade:
     winding: bool = False         # طبقة قاع في طور الإغلاق (لا يُعاد شراؤها)
     fragment: bool = False        # جزء منفذ جزئياً (يُغلق بعد البيع)
     stopping: bool = False        # خروج بوقف الخسارة (يُباع بسعر السوق كـ Maker)
+    retry_at: float = 0.0         # لا إعادة محاولة قبل هذا الوقت (بعد رفض لنقص الرصيد)
     funded: bool = False          # طبقة مموّلة من صندوق الأرباح (يعود مالها للصندوق إن أُلغيت قبل الشراء)
     opened_at: float = 0.0
 
@@ -1008,8 +1009,17 @@ class Engine:
         return floor_step(qty * (ONE - fee), self.f.step) if fee > 0 else qty
 
     # ---------------- وضع الأوامر ----------------
+    def set_error(self, msg):
+        self.last_error, self.last_error_at = msg, time.time()
+        if getattr(self, "_last_logged", "") != msg or time.time() - getattr(self, "_last_log_at", 0) > 60:
+            log.warning(msg)
+            self._last_logged, self._last_log_at = msg, time.time()
+
     def place_buy(self, t):
         t.status = BUY_PENDING
+        now = time.time()
+        if t.retry_at > now or now < getattr(self, "buy_backoff_until", 0):
+            return False          # تهدئة بعد رفض لنقص الرصيد: لا نُغرق Binance بالمحاولات
         if not self.can_buy_trade(t):
             return False
         if t.kind == "GRID" and not t.fragment and (self.boost_mult > ONE or t.order_value > self.order_value("GRID")):
@@ -1032,8 +1042,10 @@ class Engine:
                     self.bid, self.ask = self.ex.book()
                     price = min(price - f.tick, floor_step(self.bid, f.tick))
                     continue
-                self.last_error = f"BUY #{t.id}: {e}"
-                log.warning(self.last_error)
+                self.set_error(f"BUY #{t.id}: {e}")
+                if "insufficient" in str(e).lower():
+                    t.retry_at = time.time() + 60          # هذه الصفقة: بعد دقيقة
+                    self.buy_backoff_until = time.time() + 15  # كل الشراء: تهدئة قصيرة
                 return False
             t.order_id, t.client_id, t.buy_price, t.status = r["orderId"], cid, price, BUY_OPEN
             return True
@@ -1060,7 +1072,7 @@ class Engine:
                     self.bid, self.ask = self.ex.book()
                     price = max(price + f.tick, ceil_step(self.ask, f.tick))
                     continue
-                self.last_error = f"SELL #{t.id}: {e}"
+                self.set_error(f"SELL #{t.id}: {e}")
                 log.warning(self.last_error)
                 return False
             t.order_id, t.client_id, t.sell_price, t.status = r["orderId"], cid, price, SELL_OPEN
@@ -2295,7 +2307,8 @@ class Engine:
             },
             "sell_grid": self.sg_snapshot(mid) if (self.sg_on() or self._sg_slots()) else {"enabled": False},
             "history": self.history[-200:],
-            "started_at": int(self.started_at), "last_error": self.last_error,
+            "started_at": int(self.started_at),
+            "last_error": self.last_error if time.time() - getattr(self, "last_error_at", 0) < 600 else "",
         }
 
     def console_dashboard(self):
