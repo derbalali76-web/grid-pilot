@@ -1,0 +1,16 @@
+name: Reconcile (read-only)
+on:
+  workflow_dispatch:
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare bot book with Binance (read-only, no orders)
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          SSHPASS: ${{ secrets.SERVER_PASSWORD }}
+        run: |
+          sudo apt-get install -y -qq sshpass >/dev/null
+          O="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20"
+          sshpass -e ssh $O root@$HOST "cd /opt/gridbot/server && /opt/gridbot/venv/bin/python -" < server/tools/reconcile.py
