@@ -26,6 +26,17 @@ for t in sorted(trades, key=lambda x: float(x.get("buy_price", 0))):
     print("  T", t.get("id"), t.get("kind"), t.get("status"), "qty", t.get("qty"), "buy", t.get("buy_price"),
           "sell", t.get("sell_price"), "oid", t.get("order_id"), "funded" if t.get("funded") else "", "frag" if t.get("fragment") else "")
 
+allo = c.get_open_orders()
+print(f"ALL OPEN ORDERS (all pairs): {len(allo)}")
+from collections import defaultdict
+g = defaultdict(lambda: [0, D(0), D(0)])
+for o in allo:
+    k = (o["symbol"], o["side"]); g[k][0] += 1; g[k][1] += D(o["origQty"]); g[k][2] += D(o["executedQty"])
+for k, (n, q, e) in sorted(g.items()):
+    print(f"  {k[0]} {k[1]} n={n} orig={q} executed={e} remaining={q - e}")
+for o in allo:
+    if D(o["executedQty"]) > 0 or o["symbol"] != SYM:
+        print("  OPEN", o["symbol"], o["side"], o["price"], o["origQty"], "exec", o["executedQty"], o["clientOrderId"][:14])
 oo = c.get_open_orders(symbol=SYM)
 print(f"OPEN ORDERS {len(oo)}: buys {sum(o['side']=='BUY' for o in oo)} sells {sum(o['side']=='SELL' for o in oo)}")
 open_ids = {int(o["orderId"]) for o in oo}
@@ -58,3 +69,15 @@ for o in fill:
     tag = o["clientOrderId"]
     if not tag.startswith("SG") or tag[2:4] in ("BB", "BS"):
         print("  FILL", time.strftime("%H:%M:%S", time.gmtime(o["updateTime"] / 1000)), o["side"], o["executedQty"], o["price"], o["status"], tag)
+
+for sym in ("SOLUSDT", "SOLUSDC", "SOLBTC", "SOLBNB", "SOLEUR"):
+    try:
+        tr = c.get_my_trades(symbol=sym, startTime=int((time.time() - 48 * 3600) * 1000), limit=1000)
+    except Exception as e:
+        continue
+    if tr:
+        b = sum(D(t["qty"]) for t in tr if t["isBuyer"]); s_ = sum(D(t["qty"]) for t in tr if not t["isBuyer"])
+        fee = [(t["commission"], t["commissionAsset"]) for t in tr]
+        print(f"MYTRADES {sym} 48h: buys {b} sells {s_} n={len(tr)}")
+        for t in tr:
+            print("   ", time.strftime("%m-%d %H:%M", time.gmtime(t["time"] / 1000)), "BUY" if t["isBuyer"] else "SELL", t["qty"], t["price"], "fee", t["commission"], t["commissionAsset"])
