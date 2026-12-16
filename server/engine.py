@@ -410,6 +410,7 @@ class Trade:
     stopping: bool = False        # خروج بوقف الخسارة (يُباع بسعر السوق كـ Maker)
     retry_at: float = 0.0         # لا إعادة محاولة قبل هذا الوقت (بعد رفض لنقص الرصيد)
     funded: bool = False          # طبقة مموّلة من صندوق الأرباح (يعود مالها للصندوق إن أُلغيت قبل الشراء)
+    recall: bool = False          # طبقة صندوق طُلب استرجاعها: تكمل بيعها ثم يعود مالها للصندوق
     opened_at: float = 0.0
 
     def to_dict(self):
@@ -1267,9 +1268,17 @@ class Engine:
                         f"الصفقة #{t.id} أُغلقت عند {sell_price} (الخسارة الإجمالية للوقف {self.stop_loss_total:.2f}$)", True)
         t.stopping = False
         self.stuck_alerted.discard(t.id)
+        if t.kind == "BOTTOM" and t.funded and not t.fragment:
+            if t.recall:
+                self.fund += t.order_value   # استرجاع: أصل المبلغ يعود للصندوق (الربح أُضيف أعلاه)
+                self.trades.remove(t)
+                return
+            # مصيدة ثابتة: تعود لأمر شراء عند نفس السعر وتتكرر
+            t.qty = t.cost = t.offset = t.sell_price = ZERO
+            t.stuck = False
+            self.place_buy(t)
+            return
         if t.fragment or (t.kind == "BOTTOM" and (t.winding or not self.any_stuck())):
-            if t.kind == "BOTTOM" and t.funded and not t.fragment:
-                self.fund += t.order_value   # أصل المبلغ يعود للصندوق بعد الدورة (الربح أُضيف أعلاه)
             self.trades.remove(t)
             return
         if t.kind == "HUNT":
@@ -1769,7 +1778,9 @@ class Engine:
             mid = (self.bid + self.ask) / 2
             eq = D(self.s.ACTIVE_CAPITAL) + D(self.s.RESERVE_CAPITAL) + self.realized - self.fund_withdrawn
             return {"amount": float(self.fund), "withdrawn": float(self.fund_withdrawn), "grid_active": ga,
-                    "reserve_active": ra, "coin_ratio": float(self.coin_ratio() * 100), "equity": float(eq)}
+                    "reserve_active": ra, "coin_ratio": float(self.coin_ratio() * 100), "equity": float(eq),
+                    "funded_n": sum(1 for t in self.trades if t.funded and not t.recall),
+                    "funded_amt": float(sum((t.order_value for t in self.trades if t.funded and not t.recall), ZERO))}
         except Exception:
             return {"amount": float(self.fund)}
 
@@ -1792,6 +1803,27 @@ class Engine:
         return n, used
 
     def fund_action(self, action, percent=100):
+        if action == "RECALL":
+            back, waiting = ZERO, 0
+            for t in [x for x in self.trades if x.funded and not x.recall]:
+                if t.qty <= 0 and t.status in (BUY_OPEN, BUY_PENDING):
+                    if t.status == BUY_OPEN and self._cancel(t) == "FILLED":
+                        t.recall = True
+                        waiting += 1
+                        continue
+                    if t in self.trades:
+                        self.fund += t.order_value
+                        back += t.order_value
+                        self.trades.remove(t)
+                else:
+                    t.recall = True
+                    waiting += 1
+            if not back and not waiting:
+                raise ValueError("لا توجد طبقات من الصندوق")
+            msg = f"عاد {back:.2f}$ للصندوق"
+            if waiting:
+                msg += f" • {waiting} طبقة اشترت وستعود بعد بيعها بربح"
+            return msg
         pct = max(ZERO, min(HUNDRED, D(str(percent))))
         amt = (self.fund * pct / HUNDRED).quantize(D("0.01"), rounding=ROUND_DOWN)
         if amt <= 0:

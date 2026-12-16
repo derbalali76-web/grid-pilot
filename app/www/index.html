@@ -1033,13 +1033,15 @@ const FUND_ACTIONS = {
   RESERVE2:{ico: "🧱", t: "فتح احتياط 2", d: "شبكة جديدة تحت الاحتياط، تبدأ بمسافة 1.5% وتتسع في الانهيار."},
   STUCK:   {ico: "✂️", t: "تخفيض العالق", d: "يُخصم من تكلفة أغلى صفقة عالقة، فتُباع أقرب."},
   WITHDRAW:{ico: "💵", t: "سحب كربح", d: "يخرج من حساب البوت، فتسحبه من Binance دون أن تختل حساباته."},
+  RECALL:  {ico: "↩️", t: "استرجاع طبقات الصندوق", d: "يلغي طبقات الدعم المنتظرة ويعيد مالها فوراً؛ وما اشترى يكمل بيعه بربح ثم يعود."},
 };
 function fundState(s) {
   const f = s.fund || {};
   const grid = f.grid_active !== false, res = f.reserve_active !== false;
-  const av = {LAYERS: grid, SIZE: grid, RESERVE: !grid && res, RESERVE2: !grid && !res, STUCK: (s.stuck_count || 0) > 0, WITHDRAW: true};
+  const av = {LAYERS: grid, SIZE: grid, RESERVE: !grid && res, RESERVE2: !grid && !res, STUCK: (s.stuck_count || 0) > 0, WITHDRAW: true, RECALL: (f.funded_n || 0) > 0};
   const why = {LAYERS: "الشبكة الأساسية نفدت", SIZE: "الشبكة الأساسية نفدت", RESERVE: grid ? "الشبكة الأساسية ما زالت تعمل" : "الاحتياط نفد",
-               RESERVE2: "يُفتح فقط حين تنفد الشبكة والاحتياط", STUCK: "لا توجد صفقات عالقة", WITHDRAW: ""};
+               RESERVE2: "يُفتح فقط حين تنفد الشبكة والاحتياط", STUCK: "لا توجد صفقات عالقة", WITHDRAW: "",
+               RECALL: "لا توجد طبقات من الصندوق"};
   const sug = !grid && !res ? "RESERVE2" : !grid ? "RESERVE" : (s.stuck_count ? "STUCK" : "LAYERS");
   const label = !grid && !res ? "الشبكة والاحتياط نفدا" : !grid ? "الشبكة نفدت والاحتياط يعمل" : "الشبكة الأساسية تعمل";
   return {av, why, sug, label};
@@ -1063,12 +1065,13 @@ function fundSheet(s, pick) {
     const after = ["LAYERS", "RESERVE", "RESERVE2", "SIZE"].includes(act) ? Math.min(100, cr + (f.equity ? v / f.equity * 100 : 0)) : cr;
     root.innerHTML = `<div class="modal-bg"><div class="modal fund">
       <h2>💰 صندوق الأرباح <span class="num" style="color:var(--gold2)">${usd(amt)}</span></h2>
+      ${(f.funded_n || 0) > 0 ? `<div class="fprev" style="margin:-4px 0 10px">🔁 طبقات دعم تعمل الآن: <b class="num">${f.funded_n}</b> • <b class="num">${usd(f.funded_amt || 0)}</b> — تشتري وتبيع عند نفس المستوى، وربحها يدخل الصندوق</div>` : ""}
       <div class="fseg">${[25, 50, 100].map(p => `<button data-p="${p}" class="${p === pct ? "on" : ""}">${p}%<small class="num">${usd(amt * p / 100, 0)}</small></button>`).join("")}</div>
       <div class="flist">${Object.entries(FUND_ACTIONS).map(([k, a]) => `
         <button data-a="${k}" class="${k === act ? "on" : ""} ${k === st.sug ? "sug" : ""}" ${st.av[k] ? "" : "disabled"}>
           <span class="fi">${a.ico}</span><span class="ft"><b>${a.t}${k === st.sug ? ' <em>مقترح</em>' : ""}</b><small>${st.av[k] ? a.d : st.why[k]}</small></span></button>`).join("")}</div>
       ${["LAYERS", "RESERVE", "RESERVE2", "SIZE"].includes(act) ? `<div class="fprev">نسبة العملات بعد التنفيذ (إن تنفذت كلها): <b class="num">${nf(cr, 0)}% ← ${nf(after, 0)}%</b></div>` : ""}
-      <div class="row"><button class="btn ghost" id="fNo">إلغاء</button><button class="btn primary" id="fOk" ${st.av[act] && v > 0 ? "" : "disabled"}>تنفيذ ${usd(v)}</button></div>
+      <div class="row"><button class="btn ghost" id="fNo">إلغاء</button>${act === "RECALL" ? `<button class="btn primary" id="fOk" ${st.av.RECALL ? "" : "disabled"}>استرجاع ${usd(f.funded_amt || 0)}</button>` : `<button class="btn primary" id="fOk" ${st.av[act] && v > 0 ? "" : "disabled"}>تنفيذ ${usd(v)}</button>`}</div>
     </div></div>`;
     root.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { pct = +b.dataset.p; draw(); });
     root.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { act = b.dataset.a; draw(); });
