@@ -311,6 +311,41 @@ nav .badge{position:absolute;top:0;right:calc(50% - 20px);min-width:17px;height:
 .spinner{width:18px;height:18px;border:2px solid rgba(0,0,0,.2);border-top-color:currentColor;border-radius:50%;animation:spin .7s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .skeleton{color:var(--dim);text-align:center;padding:60px 0}
+
+/* ---- لوحة مضغوطة بلا تمرير ---- */
+#tab-dash .card{margin-bottom:8px}
+#tab-dash .hero.cmp{padding:10px 14px}
+#tab-dash .hero.cmp .big{font-size:30px;margin:0}
+#tab-dash .hero.cmp .lbl{margin-top:2px;font-size:12px}
+#tab-dash .hero .hrow{margin-bottom:0}
+#tab-dash .cmp{padding:10px 12px}
+#tab-dash .mhead{margin-bottom:8px}
+#tab-dash .mdesc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+#tab-dash .grid3.tight{margin-top:8px}
+#tab-dash .grid3.tight div{padding:4px 8px}
+#tab-dash .grid3 span{font-size:10.5px}
+#tab-dash .tiles{gap:6px;margin-bottom:8px}
+#tab-dash .tiles div{padding:6px 4px;border-radius:12px}
+#tab-dash .tiles span{flex-direction:row;justify-content:center;font-size:10.5px;gap:4px}
+#tab-dash .tiles .ico{width:13px;height:13px}
+#tab-dash .tiles b{font-size:15px;margin-top:2px}
+#tab-dash .pool .phead b:first-child{font-size:14px}
+#tab-dash .pool .muted{margin:0 0 6px!important;font-size:11px!important}
+#tab-dash .poolbtns.sm button{padding:7px 6px;font-size:12.5px}
+.wal{padding:10px 12px}
+.wal .wtop{margin-bottom:8px}
+.wal .wv{font-size:19px}
+.wal .wv small.wd{font-size:12px;display:inline}
+.wal .wbar{height:6px;margin-bottom:8px}
+.wal .wgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.wal .wgrid div{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:6px 8px}
+.wal .wgrid span{display:flex;align-items:center;gap:5px;color:var(--mute);font-size:10.5px;white-space:nowrap}
+.wal .wgrid b{display:block;font-size:15px;color:var(--text);margin-top:2px}
+.wal .wgrid b.pos{color:var(--green)}.wal .wgrid b.neg{color:var(--red)}
+.wal .wgrid small{display:block;color:var(--mute);font-size:10.5px}
+.wal .wout{margin-top:8px;font-size:11.5px;color:var(--gold2);background:rgba(240,185,75,.08);border-radius:10px;padding:6px 9px}
+.wal .wout.neg{color:var(--red);background:rgba(255,92,110,.08)}
+.wal .wout b{color:var(--text)}
 </style>
 </head>
 <body>
@@ -455,16 +490,25 @@ function walletCard(s) {
   const st = s.settings || {}, px = s.price || 0;
   const cap = (+st.ACTIVE_CAPITAL || 0) + (+st.RESERVE_CAPITAL || 0);
   const qty = s.bot_qty != null ? s.bot_qty : (s.base_balance || 0);
-  const coinVal = qty * px, cash = s.quote_balance || 0, wal = coinVal + cash;
-  const pct = wal > 0 ? coinVal / wal * 100 : 0, diff = wal - cap, un = s.unrealized || 0;
+  const un = s.unrealized || 0, pnl = (s.realized || 0) + un;
+  const coinVal = qty * px, botVal = cap + pnl, botCash = Math.max(0, botVal - coinVal);
+  const pct = botVal > 0 ? Math.min(100, coinVal / botVal * 100) : 0;
+  const exSol = Math.max(0, (s.base_balance || 0) - qty), exCash = (s.quote_balance || 0) - botCash;
   const m = (v, d = 2) => `${v < 0 ? "-" : ""}$${nf(Math.abs(v), d)}`;
+  const out = [];
+  if (exSol * px >= 1) out.push(`${nf(exSol, 3)} SOL`);
+  if (exCash >= 1) out.push(`${m(exCash, 0)} FDUSD`);
+  const outLine = exCash <= -1 ? `<div class="wout neg">⚠️ ينقص البوت ${m(-exCash, 0)} FDUSD عن رأس المال المحدد</div>`
+    : out.length ? `<div class="wout">💤 خارج البوت (غير مستعمل): <b class="num">${out.join(" + ")}</b> ≈ <b class="num">${m(exSol * px + Math.max(0, exCash), 0)}</b></div>` : "";
   return `<div class="card wal">
-    <div class="wtop"><div><span>${I.wallet} رأس المال الكلي</span><div class="wv num">${m(cap, 0)}</div></div>
-      <div class="r"><span>محفظتي بالسعر الحالي</span><div class="wv num">${m(wal)}</div><div class="wd num ${diff >= 0 ? "pos" : "neg"}">${diff >= 0 ? "+" : ""}${m(diff)}</div></div></div>
+    <div class="wtop"><div><span>${I.wallet} رأس مال البوت</span><div class="wv num">${m(cap, 0)}</div></div>
+      <div class="r"><span>قيمته الآن</span><div class="wv num">${m(botVal)} <small class="wd ${pnl >= 0 ? "pos" : "neg"}">${pnl >= 0 ? "+" : ""}${m(pnl)}</small></div></div></div>
     <div class="wbar"><i style="width:${pct.toFixed(1)}%"></i></div>
-    <div class="wrow"><span><i class="sw" style="background:#14F195"></i>سولانا <small class="num">${pct.toFixed(0)}%</small></span><div class="wr num">${nf(qty, 3)} SOL <small>≈ ${m(coinVal, 0)}</small></div></div>
-    <div class="wrow"><span><i class="sw" style="background:var(--gold2)"></i>FDUSD المتبقي <small class="num">${(100 - pct).toFixed(0)}%</small></span><div class="wr num">${m(cash)}</div></div>
-    <div class="wrow"><span>${un >= 0 ? "الربح العائم" : "الخسارة العائمة"}</span><div class="wr num ${un >= 0 ? "pos" : "neg"}">${m(un)}</div></div>
+    <div class="wgrid">
+      <div><span><i class="sw" style="background:#14F195"></i>سولانا ${pct.toFixed(0)}%</span><b class="num">${nf(qty, 3)}</b><small class="num">≈ ${m(coinVal, 0)}</small></div>
+      <div><span><i class="sw" style="background:var(--gold2)"></i>FDUSD ${(100 - pct).toFixed(0)}%</span><b class="num">${m(botCash, 0)}</b><small>نقداً</small></div>
+      <div><span>${un >= 0 ? "الربح العائم" : "الخسارة العائمة"}</span><b class="num ${un >= 0 ? "pos" : "neg"}">${m(un)}</b><small>تزول مع الارتداد</small></div>
+    </div>${outLine}
   </div>`;
 }
 function updateCtl(ctl) {
