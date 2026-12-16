@@ -75,7 +75,7 @@ CALM_BOOST_MAX = 20
 CALM_RESERVE_PERCENT = 100
 
 # إذا ابتعد هدف بيع صفقة عن السعر الحالي بأكثر من هذه النسبة تُصنَّف "عالقة" (STUCK)
-STUCK_DISTANCE_PERCENT = 10.0
+STUCK_DISTANCE_PERCENT = 5.0
 
 # إعادة استثمار الأرباح: "OFF" أو "LAYERS" (إضافة طبقات جديدة) أو "SIZE" (تكبير قيمة الصفقة)
 COMPOUND_MODE = "LAYERS"

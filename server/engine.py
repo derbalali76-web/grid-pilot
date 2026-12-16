@@ -1650,6 +1650,11 @@ class Engine:
             if not [t for t in live if not t.funded] and not self.fee_frozen and int(self.s.BOTTOM_LAYERS) > 0 and not self.crash_hold():
                 alloc = min(D(self.s.RESERVE_CAPITAL) * D(self.s.BOTTOM_RESERVE_PERCENT) / HUNDRED,
                             D(self.s.RESERVE_CAPITAL) - self.reserve_in_use)
+                if not getattr(self.ex, "paper", False):
+                    try:   # لا نفتح طبقات بأكثر من الرصيد الحر الفعلي (جزء من الاحتياط قد يكون صرفه التكبير)
+                        alloc = min(alloc, self.ex.free_quote(self.f) * D("0.98"))
+                    except Exception:
+                        pass
                 if alloc > 0:
                     n = int(self.s.BOTTOM_LAYERS)
                     step = self.step_pct("BOTTOM")
