@@ -859,5 +859,35 @@
    "ACTIVE_CAPITAL": 3860.0,
    "RESERVE_CAPITAL": 1652.6
   }
+ },
+ "T2_50": {
+  "title": "احتياطان 50/50 ×1.5",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "BOTTOM_TIER2": true,
+   "BOTTOM_TIER2_PERCENT": 50.0,
+   "BOTTOM_TIER2_STEP_MULT": 1.5
+  }
+ },
+ "T2_35": {
+  "title": "احتياطان 65/35 ×1.5",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "BOTTOM_TIER2": true,
+   "BOTTOM_TIER2_PERCENT": 35.0,
+   "BOTTOM_TIER2_STEP_MULT": 1.5
+  }
+ },
+ "T2_35W": {
+  "title": "احتياطان 65/35 ×2",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "BOTTOM_TIER2": true,
+   "BOTTOM_TIER2_PERCENT": 35.0,
+   "BOTTOM_TIER2_STEP_MULT": 2.0
+  }
  }
 }

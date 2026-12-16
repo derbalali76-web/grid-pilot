@@ -1245,7 +1245,8 @@ class Engine:
             return
         t.qty = t.cost = t.offset = t.sell_price = ZERO
         t.stuck = False
-        t.order_value = self.order_value(t.kind)
+        if not (t.kind == "BOTTOM" and getattr(self.s, "BOTTOM_TIER2", False)):
+            t.order_value = self.order_value(t.kind)
         if was_stuck:  # الطبقة القديمة بعيدة — تعود تحت السعر الحالي
             t.buy_price = self.free_level(t.kind, self.bid)
         self.place_buy(t)
@@ -1570,7 +1571,9 @@ class Engine:
                 return
             if low.status == BUY_OPEN and self._cancel(low) == "FILLED":
                 continue
-            low.buy_price, low.order_value = new_level, self.order_value(kind)
+            low.buy_price = new_level
+            if not (kind == "BOTTOM" and getattr(self.s, "BOTTOM_TIER2", False)):
+                low.order_value = self.order_value(kind)
             self.place_buy(low)
             log.info("Trail-up [%s] #%s → %s", kind, low.id, new_level)
 
@@ -1601,10 +1604,23 @@ class Engine:
                             D(self.s.RESERVE_CAPITAL) - self.reserve_in_use)
                 if alloc > 0:
                     n = int(self.s.BOTTOM_LAYERS)
-                    ov, step = alloc / D(n), self.step_pct("BOTTOM")
+                    step = self.step_pct("BOTTOM")
+                    t2 = getattr(self.s, "BOTTOM_TIER2", False)
+                    p2 = D(str(getattr(self.s, "BOTTOM_TIER2_PERCENT", 50))) / HUNDRED if t2 else ZERO
+                    ov = alloc * (ONE - p2) / D(n)
+                    level = self.bid
                     for i in range(1, n + 1):
-                        t = self.new_trade("BOTTOM", floor_step(self.bid * (ONE - step) ** i, self.f.tick), ov)
+                        level = level * (ONE - step)
+                        t = self.new_trade("BOTTOM", floor_step(level, self.f.tick), ov)
                         self.place_buy(t)
+                    if t2:
+                        # الاحتياط الثاني: طبقات أعمق بمسافة أوسع تنتظر الانهيار العميق
+                        n2 = int(getattr(self.s, "BOTTOM_TIER2_LAYERS", n))
+                        ov2, step2 = alloc * p2 / D(max(1, n2)), step * D(str(getattr(self.s, "BOTTOM_TIER2_STEP_MULT", 1.5)))
+                        for i in range(1, n2 + 1):
+                            level = level * (ONE - step2)
+                            t = self.new_trade("BOTTOM", floor_step(level, self.f.tick), ov2)
+                            self.place_buy(t)
                     self.reserve_in_use += alloc
                     self.notify("info", "فتح شبكة القاع",
                                 f"{n} طبقات × {ov:.2f}$ من الاحتياطي بفارق {self.s.BOTTOM_STEP_PERCENT}%", True)
