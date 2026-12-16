@@ -617,10 +617,29 @@ class Engine:
             return min(b, lo + (b - lo) * tr)
         return self.step_pct(kind)
 
+    def grid_fill(self):
+        """نسبة طبقات الشبكة الممتلئة (عملات تنتظر البيع) من مجموع طبقات الشبكة."""
+        slots = [t for t in self.trades if t.kind == "GRID" and not t.fragment]
+        if not slots:
+            return ZERO
+        return D(sum(1 for t in slots if t.qty > 0)) / D(len(slots))
+
+    def fill_mult(self):
+        """مسافة الشراء تتضاعف كلما امتلأت الشبكة أكثر: حفظ الذخيرة في الهبوط البطيء دون المساس بالعرضي."""
+        if not getattr(self.s, "FILL_SPACING", False):
+            return ONE
+        f = self.grid_fill()
+        start = D(str(getattr(self.s, "FILL_START", 0.25)))
+        dbl = D(str(getattr(self.s, "FILL_DOUBLE", 0.25)))
+        if f <= start or dbl <= 0:
+            return ONE
+        m = D(2) ** ((f - start) / dbl)
+        return min(m, D(str(getattr(self.s, "FILL_MAX_MULT", 10))))
+
     def layer_gap(self, depth):
         """المسافة إلى الطبقة رقم depth تحت السابقة: كثيفة قرب السعر ومتباعدة كلما نزلنا."""
         g = D(getattr(self.s, "GRID_TIER_GROWTH", 1) or 1)
-        return self.step_pct("GRID") * (g ** max(0, depth - 1))
+        return self.step_pct("GRID") * (g ** max(0, depth - 1)) * self.fill_mult()
 
     def track_settle(self):
         now = time.time()
@@ -700,6 +719,19 @@ class Engine:
                 zmin, zmax = D(str(getattr(self.s, "TREND_Z_MIN", 1.2))), D(str(getattr(self.s, "TREND_Z_FULL", 2.5)))
                 er_s = er_s * min(ONE, max(ZERO, (z - zmin) / (zmax - zmin)))
             er_eff = max(er, er_s)
+            if getattr(self.s, "DRIFT_DETECT", False):
+                # الهبوط البطيء: نزول متراكم على ساعات أكبر من الضجيج المتوقع لتلك المدة (لا تراه نافذة 3 ساعات)
+                hrs = int(getattr(self.s, "DRIFT_HOURS", 8))
+                if len(closes) > hrs and atr > 0:
+                    c0 = closes[-hrs - 1]
+                    if closes[-1] < c0:
+                        zd = (c0 - closes[-1]) / c0 / (atr * D(hrs).sqrt())
+                        dmin, dmax = D(str(getattr(self.s, "DRIFT_Z_MIN", 1.0))), D(str(getattr(self.s, "DRIFT_Z_FULL", 2.0)))
+                        er_d = min(ONE, max(ZERO, (zd - dmin) / (dmax - dmin)))
+                        if er_d > er_eff:
+                            er_eff = er_d
+                            sc = closes[-hrs - 1:]   # اتجاه النافذة الأطول هو المعتمد
+                            er_s = er_d
             tick_floor = D(3) * self.f.tick / closes[-1] if self.f else ZERO
             frac = D(str(getattr(self.s, "STEP_SIGMA_FRACTION", 0.5)))
             base = max(lo, tick_floor, atr * frac)
@@ -950,7 +982,13 @@ class Engine:
     def grid_buy_value(self, t):
         base = self.order_value("GRID")
         if self.boost_mult > ONE and self._near_rank(t) < max(1, int(getattr(self.s, "RANGE_BOOST_LAYERS", 5) or 5)):
-            return base * self.boost_mult
+            m = self.boost_mult
+            if getattr(self.s, "BOOST_FILL_FADE", False):
+                # كلما امتلأت الشبكة يخفّ التكبير: لا نعلّق مال الاحتياط في أعلى هبوط بطيء
+                f, a, b = self.grid_fill(), D(str(getattr(self.s, "FADE_FROM", 0.25))), D(str(getattr(self.s, "FADE_TO", 0.6)))
+                fade = min(ONE, max(ZERO, (b - f) / (b - a))) if b > a else ONE
+                m = ONE + (m - ONE) * fade
+            return base * m
         return base
 
     def n_layers(self):
@@ -1254,6 +1292,8 @@ class Engine:
     def free_level(self, kind, ref):
         """أعلى مستوى شاغر تحت السعر المرجعي بخطوة واحدة على الأقل."""
         step = self.step_pct(kind)
+        if kind == "GRID":
+            step = step * self.fill_mult()
         taken = [x.buy_price for x in self.trades if x.kind == kind and x.status in (BUY_OPEN, BUY_PENDING)]
         level = floor_step(ref * (ONE - step), self.f.tick)
         for _ in range(500):

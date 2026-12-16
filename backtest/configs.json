@@ -930,5 +930,40 @@
    "GRID_TIER_GROWTH": 1.08,
    "STUCK_DISTANCE_PERCENT": 5.0
   }
+ },
+ "FS": {
+  "title": "مسافة حسب الامتلاء",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_SPACING": true
+  }
+ },
+ "FSB": {
+  "title": "امتلاء + تكبير يخف",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_SPACING": true,
+   "BOOST_FILL_FADE": true
+  }
+ },
+ "DR": {
+  "title": "كشف الهبوط البطيء",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "DRIFT_DETECT": true
+  }
+ },
+ "FSBD": {
+  "title": "الثلاثة معاً",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_SPACING": true,
+   "BOOST_FILL_FADE": true,
+   "DRIFT_DETECT": true
+  }
  }
 }
