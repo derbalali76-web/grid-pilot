@@ -889,5 +889,46 @@
    "BOTTOM_TIER2_PERCENT": 35.0,
    "BOTTOM_TIER2_STEP_MULT": 2.0
   }
+ },
+ "TG05": {
+  "title": "طبقات متدرجة 1.05 (~4%)",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "GRID_TIER_GROWTH": 1.05
+  }
+ },
+ "TG08": {
+  "title": "طبقات متدرجة 1.08 (~5.5%)",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "GRID_TIER_GROWTH": 1.08
+  }
+ },
+ "TG10": {
+  "title": "طبقات متدرجة 1.10 (~7%)",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "GRID_TIER_GROWTH": 1.1
+  }
+ },
+ "ST5": {
+  "title": "الاحتياط يفتح عند 5%",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "STUCK_DISTANCE_PERCENT": 5.0
+  }
+ },
+ "TG08S5": {
+  "title": "متدرجة 1.08 + احتياط عند 5%",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "GRID_TIER_GROWTH": 1.08,
+   "STUCK_DISTANCE_PERCENT": 5.0
+  }
  }
 }
