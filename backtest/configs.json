@@ -838,5 +838,26 @@
   "settings": {
    "CRASH_HOLD_RESERVE": false
   }
+ },
+ "ADDA": {
+  "title": "إضافة لمال التداول 4900/612.6",
+  "settings": {
+   "ACTIVE_CAPITAL": 4900.0,
+   "RESERVE_CAPITAL": 612.6
+  }
+ },
+ "ADDR": {
+  "title": "إضافة للاحتياط 3300/2212.6",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6
+  }
+ },
+ "ADD70": {
+  "title": "تقسيم 70/30 3860/1652.6",
+  "settings": {
+   "ACTIVE_CAPITAL": 3860.0,
+   "RESERVE_CAPITAL": 1652.6
+  }
  }
 }
