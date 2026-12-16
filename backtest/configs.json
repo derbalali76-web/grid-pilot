@@ -965,5 +965,24 @@
    "BOOST_FILL_FADE": true,
    "DRIFT_DETECT": true
   }
+ },
+ "FS5": {
+  "title": "امتلاء + احتياط 5%",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "STUCK_DISTANCE_PERCENT": 5.0,
+   "FILL_SPACING": true
+  }
+ },
+ "FSB5": {
+  "title": "امتلاء + تكبير يخف + احتياط 5%",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "STUCK_DISTANCE_PERCENT": 5.0,
+   "FILL_SPACING": true,
+   "BOOST_FILL_FADE": true
+  }
  }
 }
