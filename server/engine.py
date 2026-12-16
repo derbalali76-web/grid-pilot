@@ -1262,6 +1262,8 @@ class Engine:
         t.stopping = False
         self.stuck_alerted.discard(t.id)
         if t.fragment or (t.kind == "BOTTOM" and (t.winding or not self.any_stuck())):
+            if t.kind == "BOTTOM" and t.funded and not t.fragment:
+                self.fund += t.order_value   # أصل المبلغ يعود للصندوق بعد الدورة (الربح أُضيف أعلاه)
             self.trades.remove(t)
             return
         if t.kind == "HUNT":
@@ -1603,7 +1605,7 @@ class Engine:
                 new_level = top + self.f.tick
             if self.bid < new_level * (ONE + step):
                 return
-            cands = [t for t in slots if t.status in (BUY_OPEN, BUY_PENDING)]
+            cands = [t for t in slots if t.status in (BUY_OPEN, BUY_PENDING) and not t.funded]
             if not cands:
                 return
             low = min(cands, key=lambda x: x.buy_price)
@@ -1639,7 +1641,7 @@ class Engine:
         stuck = self.any_stuck()
         live = self.slots("BOTTOM")
         if stuck and self.control == RUNNING:
-            if not live and not self.fee_frozen and int(self.s.BOTTOM_LAYERS) > 0 and not self.crash_hold():
+            if not [t for t in live if not t.funded] and not self.fee_frozen and int(self.s.BOTTOM_LAYERS) > 0 and not self.crash_hold():
                 alloc = min(D(self.s.RESERVE_CAPITAL) * D(self.s.BOTTOM_RESERVE_PERCENT) / HUNDRED,
                             D(self.s.RESERVE_CAPITAL) - self.reserve_in_use)
                 if alloc > 0:
@@ -1668,6 +1670,8 @@ class Engine:
                 self.trail("BOTTOM")
         elif not stuck:
             for b in live:
+                if b.funded:
+                    continue   # طبقة من صندوق الأرباح: قرار المستخدم، تبقى حتى تكمل دورتها
                 if b.status in (BUY_OPEN, BUY_PENDING):
                     if b.status == BUY_OPEN and self._cancel(b) == "FILLED":
                         b.winding = True
@@ -1678,7 +1682,7 @@ class Engine:
                         self.trades.remove(b)
                 else:
                     b.winding = True
-            if not any(t.kind == "BOTTOM" for t in self.trades):
+            if not any(t.kind == "BOTTOM" and not t.funded for t in self.trades):
                 self.reserve_in_use = ZERO
 
     def manage_pool(self):
