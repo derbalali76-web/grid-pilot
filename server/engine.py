@@ -2295,6 +2295,7 @@ class Engine:
             "unrealized": float(unrealized), "equity": float(equity),
             "start_equity": float(self.start_equity or 0),
             "base_balance": float(base), "quote_balance": float(quote),
+            "bot_qty": float(sum((t.qty for t in positions), ZERO)),
             "base_ratio": float(base_val / equity * HUNDRED) if equity > 0 else 0.0,
             "market": self.market_snapshot(),
             "today_profit": float(self.realized - self.day_start_realized), "today_cycles": self.cycles - self.day_start_cycles, "caution": dict(self.caution),
