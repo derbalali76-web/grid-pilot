@@ -1182,7 +1182,13 @@ class Engine:
         tracked = [t for t in self.trades if t.order_id is not None and t.status in (BUY_OPEN, SELL_OPEN)]
         if not tracked:
             return
-        open_ids = self.ex.open_order_ids()
+        raw = None if getattr(self.ex, "paper", False) else self.ex.open_orders_raw()
+        if raw is None:
+            open_ids = self.ex.open_order_ids()
+        else:
+            open_ids = {int(o["orderId"]) for o in raw}
+            # تنفيذ جزئي لأوامر ما زالت مفتوحة: يُحتسب في عرض المحفظة فقط، والدورة تُسجَّل عند اكتمال الأمر
+            self.partial_exec = {int(o["orderId"]): D(str(o["executedQty"])) for o in raw if D(str(o["executedQty"])) > 0}
         for t in tracked:
             if t not in self.trades or t.order_id in open_ids:
                 continue
@@ -2355,7 +2361,8 @@ class Engine:
             "unrealized": float(unrealized), "equity": float(equity),
             "start_equity": float(self.start_equity or 0),
             "base_balance": float(base), "quote_balance": float(quote),
-            "bot_qty": float(sum((t.qty for t in positions), ZERO)),
+            "bot_qty": float(sum((t.qty for t in positions), ZERO) - sum((v for k, v in getattr(self, "partial_exec", {}).items()
+                                                                         if any(t.order_id == k and t.status == SELL_OPEN for t in positions)), ZERO)),
             "base_ratio": float(base_val / equity * HUNDRED) if equity > 0 else 0.0,
             "market": self.market_snapshot(),
             "today_profit": float(self.realized - self.day_start_realized), "today_cycles": self.cycles - self.day_start_cycles, "caution": dict(self.caution),
