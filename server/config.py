@@ -48,7 +48,7 @@ LAYERS_DECAY = 0.85          # سرعة رجوع الطبقات بعد الهد�
 BOTTOM_ADAPTIVE = True       # فارق شراء الاحتياط يتسع مع قوة الاتجاه (1%→3%)
 BOTTOM_STEP_MAX = 3.0
 BOTTOM_TREND_K = 2
-FILL_SPACING = False          # مسافة الشراء تتضاعف كلما امتلأت الشبكة
+FILL_SPACING = True           # مسافة الشراء تتضاعف كلما امتلأت الشبكة
 FILL_START = 0.25
 FILL_DOUBLE = 0.25
 FILL_MAX_MULT = 10
@@ -75,7 +75,7 @@ CALM_BOOST_MAX = 20
 CALM_RESERVE_PERCENT = 100
 
 # إذا ابتعد هدف بيع صفقة عن السعر الحالي بأكثر من هذه النسبة تُصنَّف "عالقة" (STUCK)
-STUCK_DISTANCE_PERCENT = 5.0
+STUCK_DISTANCE_PERCENT = 10.0
 
 # إعادة استثمار الأرباح: "OFF" أو "LAYERS" (إضافة طبقات جديدة) أو "SIZE" (تكبير قيمة الصفقة)
 COMPOUND_MODE = "LAYERS"
