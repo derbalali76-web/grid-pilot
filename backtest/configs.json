@@ -984,5 +984,21 @@
    "FILL_SPACING": true,
    "BOOST_FILL_FADE": true
   }
+ },
+ "FSA": {
+  "title": "امتلاء + إضافة لمال التداول 4900/612.6",
+  "settings": {
+   "ACTIVE_CAPITAL": 4900.0,
+   "RESERVE_CAPITAL": 612.6,
+   "FILL_SPACING": true
+  }
+ },
+ "FS70": {
+  "title": "امتلاء + 70/30 3860/1652.6",
+  "settings": {
+   "ACTIVE_CAPITAL": 3860.0,
+   "RESERVE_CAPITAL": 1652.6,
+   "FILL_SPACING": true
+  }
  }
 }
