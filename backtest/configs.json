@@ -1032,5 +1032,59 @@
    "RESERVE_CAPITAL": 612.6,
    "FILL_SPACING": true
   }
+ },
+ "ROT0": {
+  "title": "بدون تدوير",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_SPACING": true,
+   "ROTATE_ENABLED": false
+  }
+ },
+ "ROT20": {
+  "title": "تدوير 20%",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_SPACING": true,
+   "ROTATE_FRACTION": 20.0
+  }
+ },
+ "ROT80": {
+  "title": "تدوير 80%",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_SPACING": true,
+   "ROTATE_FRACTION": 80.0
+  }
+ },
+ "ROTS3": {
+  "title": "تدوير 50% فارق 0.3%",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_SPACING": true,
+   "ROTATE_STEP_PERCENT": 0.3
+  }
+ },
+ "ROTS10": {
+  "title": "تدوير 50% فارق 1%",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_SPACING": true,
+   "ROTATE_STEP_PERCENT": 1.0
+  }
+ },
+ "ROTEXP": {
+  "title": "تدوير 50% الأغلى أولاً",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_SPACING": true,
+   "ROTATE_PICK": "expensive"
+  }
  }
 }

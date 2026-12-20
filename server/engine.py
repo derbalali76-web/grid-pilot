@@ -1466,7 +1466,8 @@ class Engine:
         if any(t.kind == "HUNT" for t in self.trades):
             return
         holdings = sorted([t for t in self.trades if t.qty > 0 and t.kind in ("GRID", "BOTTOM") and not t.stopping],
-                          key=lambda x: x.buy_price)
+                          key=lambda x: x.buy_price,
+                          reverse=(fraction is not None and getattr(self.s, "ROTATE_PICK", "cheap") == "expensive"))
         total = sum((t.qty for t in holdings), ZERO)
         frac = D(fraction if fraction is not None else self.s.HUNT_FRACTION)
         budget, used, n = total * frac / HUNDRED, ZERO, 0
