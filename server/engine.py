@@ -1087,6 +1087,15 @@ class Engine:
         if t.kind == "GRID" and not t.fragment and (self.boost_mult > ONE or t.order_value > self.order_value("GRID")):
             t.order_value = self.grid_buy_value(t)
         f = self.f
+        if not getattr(self.ex, "paper", False):
+            # كل المال مستعمل (عملات أو أوامر مفتوحة): ننتظر بهدوء بدل إرسال أمر يُرفض ويظهر كخطأ
+            try:
+                free = self.ex.free_quote(f)
+            except Exception:
+                free = None
+            if free is not None and free < f.min_notional * D("1.05"):
+                t.retry_at = now + 60
+                return False
         price = floor_step(t.buy_price, f.tick)
         shrunk = False
         for _ in range(int(self.s.MAX_REPRICE_ATTEMPTS)):
