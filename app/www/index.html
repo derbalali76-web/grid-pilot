@@ -1093,7 +1093,7 @@ function histGroups(daily, mode) {
   for (const [d, p, c] of daily) {
     let k, label;
     if (mode === "d") { k = d; label = fmtDay(d); }
-    else if (mode === "w") { k = d - ((d + 3) % 7); label = `أسبوع ${fmtDay(k)}`; }
+    else if (mode === "w") { k = d - ((d + 5) % 7); label = `أسبوع ${fmtDay(k)}`; }
     else { const t = dayDate(d); k = t.getUTCFullYear() * 12 + t.getUTCMonth(); label = `${MONTHS[t.getUTCMonth()]} ${t.getUTCFullYear()}`; }
     const o = g.get(k) || {k, label, p: 0, c: 0, n: 0}; o.p += p; o.c += c; o.n++; g.set(k, o);
   }
@@ -1106,7 +1106,7 @@ function renderHistory() {
   if (s.today_profit != null && !daily.some(x => x[0] === today)) daily.push([today, s.today_profit || 0, s.today_cycles || 0]);
   const mode = S.histMode || "d";
   const sum = (arr) => arr.reduce((a, x) => a + x[1], 0);
-  const wk = today - ((today + 3) % 7), t0 = new Date(), mStart = Math.floor(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth(), 1) / 86400000);
+  const wk = today - ((today + 5) % 7), t0 = new Date(), mStart = Math.floor(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth(), 1) / 86400000);
   const pToday = sum(daily.filter(x => x[0] === today)), pWeek = sum(daily.filter(x => x[0] >= wk)), pMonth = sum(daily.filter(x => x[0] >= mStart));
   const groups = histGroups(daily, mode), show = groups.slice(mode === "d" ? -14 : mode === "w" ? -12 : -12);
   const mx = Math.max(0.01, ...show.map(x => Math.abs(x.p)));

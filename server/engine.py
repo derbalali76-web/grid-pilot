@@ -2325,7 +2325,7 @@ class Engine:
                             f"ربح {profit:.2f}$ • {cycles} دورة • عالق {sum(1 for t in self.trades if t.stuck)} • السوق: {names.get(m['state'], '')}"
                             f" • حذر {c['min'] * 100 // tot_min}% من الوقت • رد سريع {c['fast']}×", True)
                 self.caution = {"fast": 0, "layers": 0, "min": 0, "checks": 0}
-                if (int(key) + 3) % 7 == 0 and len(self.daily_log) >= 2:  # بداية أسبوع (الاثنين UTC)
+                if (int(key) + 5) % 7 == 0 and len(self.daily_log) >= 2:  # بداية أسبوع (السبت)
                     week = self.daily_log[-7:]
                     tot = sum(x[1] for x in week)
                     best = max(week, key=lambda x: x[1])
