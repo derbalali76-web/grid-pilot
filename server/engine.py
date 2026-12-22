@@ -410,6 +410,7 @@ class Trade:
     stopping: bool = False        # خروج بوقف الخسارة (يُباع بسعر السوق كـ Maker)
     retry_at: float = 0.0         # لا إعادة محاولة قبل هذا الوقت (بعد رفض لنقص الرصيد)
     funded: bool = False          # طبقة مموّلة من صندوق الأرباح (يعود مالها للصندوق إن أُلغيت قبل الشراء)
+    bridge: bool = False          # طبقة "جسر" من الاحتياط تسد الفجوة بين نهاية الشبكة وفتح الاحتياط
     recall: bool = False          # طبقة صندوق طُلب استرجاعها: تكمل بيعها ثم يعود مالها للصندوق
     opened_at: float = 0.0
 
@@ -624,6 +625,11 @@ class Engine:
         if not slots:
             return ZERO
         return D(sum(1 for t in slots if t.qty > 0)) / D(len(slots))
+
+    def grid_exhausted(self):
+        """كل طبقات الشبكة الأساسية ممتلئة (عملات) — لا شراء متبقٍ فيها."""
+        slots = [t for t in self.trades if t.kind == "GRID" and not t.fragment]
+        return bool(slots) and all(t.qty > 0 for t in slots)
 
     def fill_mult(self):
         """مسافة الشراء تتضاعف كلما امتلأت الشبكة أكثر: حفظ الذخيرة في الهبوط البطيء دون المساس بالعرضي."""
@@ -1277,6 +1283,14 @@ class Engine:
                         f"الصفقة #{t.id} أُغلقت عند {sell_price} (الخسارة الإجمالية للوقف {self.stop_loss_total:.2f}$)", True)
         t.stopping = False
         self.stuck_alerted.discard(t.id)
+        if t.kind == "BOTTOM" and t.bridge and not t.fragment:
+            if self.grid_exhausted():   # ما زالت الشبكة ممتلئة: الجسر يتكرر عند نفس المستوى
+                t.qty = t.cost = t.offset = t.sell_price = ZERO
+                t.stuck = False
+                self.place_buy(t)
+            else:
+                self.trades.remove(t)
+            return
         if t.kind == "BOTTOM" and t.funded and not t.fragment:
             if t.recall:
                 self.fund += t.order_value   # استرجاع: أصل المبلغ يعود للصندوق (الربح أُضيف أعلاه)
@@ -1501,12 +1515,13 @@ class Engine:
         on = bool(getattr(self.s, "ROTATE_ENABLED", False))
         if self.hedge_on:
             return
-        if self.rotating and (not on or not self.any_stuck()):
+        cond = self.any_stuck() or (getattr(self.s, "ROTATE_ON_EXHAUST", False) and self.grid_exhausted())
+        if self.rotating and (not on or not cond):
             self.stop_hunt()
             self.rotating = False
             self.notify("success", "انتهى تدوير العالق", "عادت الشبكة لوضعها العادي.", False)
             return
-        if not on or self.rotating or self.control != RUNNING or not self.any_stuck():
+        if not on or self.rotating or self.control != RUNNING or not cond:
             return
         open_buys = [t for t in self.trades if t.kind in ("GRID", "BOTTOM") and t.status == BUY_OPEN]
         if open_buys:
@@ -1630,7 +1645,7 @@ class Engine:
                 new_level = top + self.f.tick
             if self.bid < new_level * (ONE + step):
                 return
-            cands = [t for t in slots if t.status in (BUY_OPEN, BUY_PENDING) and not t.funded]
+            cands = [t for t in slots if t.status in (BUY_OPEN, BUY_PENDING) and not t.funded and not t.bridge]
             if not cands:
                 return
             low = min(cands, key=lambda x: x.buy_price)
@@ -1662,13 +1677,50 @@ class Engine:
                     if self._cancel(t) != "FILLED" and t in self.trades:
                         self.place_sell(t)
 
+    def manage_bridge(self, stuck):
+        """جسر الاحتياط: حين تنفد الشبكة قبل أن يُفتح الاحتياط، نفتح جزءاً منه بطبقات متباعدة تحت الشبكة."""
+        if not getattr(self.s, "BRIDGE_ENABLED", False):
+            return
+        br = [t for t in self.trades if t.bridge]
+        if not self.grid_exhausted():
+            for t in br:   # عادت الشبكة للعمل: نلغي الجسر غير المنفذ (ما اشترى يكمل بيعه)
+                if t.qty <= 0 and t.status in (BUY_OPEN, BUY_PENDING):
+                    if t.status == BUY_OPEN and self._cancel(t) == "FILLED":
+                        continue
+                    if t in self.trades:
+                        self.trades.remove(t)
+            return
+        if br or stuck or self.control != RUNNING or self.crash_hold():
+            return
+        lows = [t.buy_price for t in self.trades if t.kind == "GRID" and t.qty > 0]
+        if not lows:
+            return
+        alloc = D(self.s.RESERVE_CAPITAL) * D(str(getattr(self.s, "BRIDGE_PERCENT", 30))) / HUNDRED
+        if not getattr(self.ex, "paper", False):
+            try:
+                alloc = min(alloc, self.ex.free_quote(self.f) * D("0.98"))
+            except Exception:
+                pass
+        n = int(getattr(self.s, "BRIDGE_LAYERS", 5))
+        if alloc <= 0 or n <= 0:
+            return
+        ov, step, level = alloc / D(n), self.step_pct("BOTTOM"), min(lows)
+        for i in range(n):
+            level = level * (ONE - step)
+            t = self.new_trade("BOTTOM", floor_step(level, self.f.tick), ov)
+            t.bridge = True
+            self.place_buy(t)
+        log.info("Bridge opened: %d layers x %.2f$ below %s", n, ov, min(lows))
+
     def manage_bottom(self):
         stuck = self.any_stuck()
+        self.manage_bridge(stuck)
         live = self.slots("BOTTOM")
         if stuck and self.control == RUNNING:
-            if not [t for t in live if not t.funded] and not self.fee_frozen and int(self.s.BOTTOM_LAYERS) > 0 and not self.crash_hold():
+            if not [t for t in live if not t.funded and not t.bridge] and not self.fee_frozen and int(self.s.BOTTOM_LAYERS) > 0 and not self.crash_hold():
                 alloc = min(D(self.s.RESERVE_CAPITAL) * D(self.s.BOTTOM_RESERVE_PERCENT) / HUNDRED,
-                            D(self.s.RESERVE_CAPITAL) - self.reserve_in_use)
+                            D(self.s.RESERVE_CAPITAL) - self.reserve_in_use
+                            - sum((t.order_value for t in self.trades if t.bridge), ZERO))
                 if not getattr(self.ex, "paper", False):
                     try:   # لا نفتح طبقات بأكثر من الرصيد الحر الفعلي (جزء من الاحتياط قد يكون صرفه التكبير)
                         alloc = min(alloc, self.ex.free_quote(self.f) * D("0.98"))
@@ -1700,8 +1752,8 @@ class Engine:
                 self.trail("BOTTOM")
         elif not stuck:
             for b in live:
-                if b.funded:
-                    continue   # طبقة من صندوق الأرباح: قرار المستخدم، تبقى حتى تكمل دورتها
+                if b.funded or b.bridge:
+                    continue   # طبقة صندوق أو جسر: لها قواعدها الخاصة
                 if b.status in (BUY_OPEN, BUY_PENDING):
                     if b.status == BUY_OPEN and self._cancel(b) == "FILLED":
                         b.winding = True

@@ -1086,5 +1086,37 @@
    "FILL_SPACING": true,
    "ROTATE_PICK": "expensive"
   }
+ },
+ "LIVE": {
+  "title": "الإعداد الحالي",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6
+  }
+ },
+ "RXA": {
+  "title": "تدوير فور نفاد الشبكة",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "ROTATE_ON_EXHAUST": true
+  }
+ },
+ "BR30": {
+  "title": "جسر 30% من الاحتياط",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "BRIDGE_ENABLED": true
+  }
+ },
+ "BR30RX": {
+  "title": "جسر 30% + تدوير فور النفاد",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "BRIDGE_ENABLED": true,
+   "ROTATE_ON_EXHAUST": true
+  }
  }
 }
