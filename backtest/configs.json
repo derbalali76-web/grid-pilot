@@ -1118,5 +1118,32 @@
    "BRIDGE_ENABLED": true,
    "ROTATE_ON_EXHAUST": true
   }
+ },
+ "FSA1": {
+  "title": "توسيع يبدأ 15% ويتضاعف كل 20%",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2
+  }
+ },
+ "FSA2": {
+  "title": "توسيع يبدأ 10% ويتضاعف كل 15%",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.1,
+   "FILL_DOUBLE": 0.15
+  }
+ },
+ "FSA3": {
+  "title": "توسيع يبدأ 5% ويتضاعف كل 12%",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.05,
+   "FILL_DOUBLE": 0.12
+  }
  }
 }
