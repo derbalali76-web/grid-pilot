@@ -1930,9 +1930,30 @@ class Engine:
                 raise ValueError("دعم الاحتياط متاح حين تنفد الشبكة ويعمل الاحتياط")
             if action == "RESERVE2" and (grid_active or reserve_active):
                 raise ValueError("احتياط 2 يُفتح حين تنفد الشبكة والاحتياط")
+            if action == "RESERVE":
+                # يغطي الفجوة بين أدنى طبقة في الشبكة وسعر فتح الاحتياط، بأكبر عدد من الطبقات الصغيرة
+                minv = D(str(getattr(self.s, "FUND_LAYER_MIN", 25)))
+                grid = [t for t in self.trades if t.kind == "GRID" and not t.fragment]
+                sells = [t.sell_price for t in grid if t.qty > 0 and t.sell_price > 0]
+                if grid and sells:
+                    low = min(t.buy_price for t in grid)
+                    start = max(sells) / (ONE + D(self.s.STUCK_DISTANCE_PERCENT) / HUNDRED)
+                    if low * D("0.997") > start:
+                        n = int(min(D(15), max(ONE, (amt / minv).to_integral_value(rounding="ROUND_FLOOR"))))
+                        gap = low - start
+                        n = max(1, min(n, int(gap / (low * D("0.0015")))))
+                        ov = amt / D(n)
+                        for i in range(1, n + 1):
+                            px = floor_step(low - gap * D(i) / D(n), self.f.tick)
+                            self.place_buy(self.new_trade("BOTTOM", px, ov, funded=True))
+                        self.fund -= ov * D(n)
+                        return (f"دعم الاحتياط: {n} طبقات × {ov:.2f}$ تغطي الفجوة من "
+                                f"{float(low - gap / D(n)):.2f} إلى {float(start):.2f}")
             ov = self.bottom_order_value()
-            if amt < ov:
-                ov = amt
+            minv = D(str(getattr(self.s, "FUND_LAYER_MIN", 25)))
+            if amt < ov:   # مبلغ صغير: يُقسَّم على طبقات صغيرة بدل طبقة واحدة
+                k = max(1, min(10, int(amt / minv)))
+                ov = amt / D(k)
             step = self.step_pct("BOTTOM") * (D("1.5") if action == "RESERVE2" else ONE)
             n, used = self._add_layers("BOTTOM", ov, amt, step, lowest(("GRID", "BOTTOM")))
             self.fund -= used
