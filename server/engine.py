@@ -1835,6 +1835,7 @@ class Engine:
 
     # ---------------- صندوق الأرباح (قرار يدوي) ----------------
     def fund_snapshot(self):
+        self.fund_guard()
         try:
             ga, ra = self.fund_state()
             mid = (self.bid + self.ask) / 2
@@ -1845,6 +1846,14 @@ class Engine:
                     "funded_amt": float(sum((t.order_value for t in self.trades if t.funded and not t.recall), ZERO))}
         except Exception:
             return {"amount": float(self.fund)}
+
+    def fund_guard(self):
+        """الصندوق لا يتجاوز أبداً الأرباح الحقيقية غير المستعملة (حماية من أي ازدواج في الحساب)."""
+        out = sum((t.order_value for t in self.trades if t.funded and not t.fragment), ZERO)
+        cap = self.realized - self.capital_bonus - self.fund_withdrawn - out
+        if self.fund > cap + D("0.01"):
+            log.warning("Fund guard: %.2f → %.2f (exceeded real unused profits)", self.fund, max(ZERO, cap))
+            self.fund = max(ZERO, cap)
 
     def fund_state(self):
         g = [t for t in self.trades if t.kind == "GRID" and not t.fragment]
@@ -1869,13 +1878,18 @@ class Engine:
             back, waiting = ZERO, 0
             for t in [x for x in self.trades if x.funded and not x.recall]:
                 if t.qty <= 0 and t.status in (BUY_OPEN, BUY_PENDING):
+                    frags = len([x for x in self.trades if x.fragment])
                     if t.status == BUY_OPEN and self._cancel(t) == "FILLED":
                         t.recall = True
                         waiting += 1
                         continue
                     if t in self.trades:
-                        self.fund += t.order_value
-                        back += t.order_value
+                        part = ZERO   # تنفيذ جزئي قبل الإلغاء: ذلك الجزء صار عملات ولا يُعاد كنقد
+                        if len([x for x in self.trades if x.fragment]) > frags:
+                            part = max((x.cost for x in self.trades if x.fragment), default=ZERO)
+                        refund = max(ZERO, t.order_value - part)
+                        self.fund += refund
+                        back += refund
                         self.trades.remove(t)
                 else:
                     t.recall = True
@@ -2482,7 +2496,9 @@ class Engine:
             "start_equity": float(self.start_equity or 0),
             "base_balance": float(base), "quote_balance": float(quote),
             "bot_qty": float(sum((t.qty for t in positions), ZERO) - sum((v for k, v in getattr(self, "partial_exec", {}).items()
-                                                                         if any(t.order_id == k and t.status == SELL_OPEN for t in positions)), ZERO)),
+                                                                         if any(t.order_id == k and t.status == SELL_OPEN for t in positions)), ZERO)
+                          + sum((v for k, v in getattr(self, "partial_exec", {}).items()
+                                 if any(t.order_id == k and t.status == BUY_OPEN for t in self.trades)), ZERO)),
             "base_ratio": float(base_val / equity * HUNDRED) if equity > 0 else 0.0,
             "market": self.market_snapshot(),
             "today_profit": float(self.realized - self.day_start_realized), "today_cycles": self.cycles - self.day_start_cycles, "caution": dict(self.caution),
