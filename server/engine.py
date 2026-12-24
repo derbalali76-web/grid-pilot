@@ -643,10 +643,18 @@ class Engine:
         m = D(2) ** ((f - start) / dbl)
         return min(m, D(str(getattr(self.s, "FILL_MAX_MULT", 10))))
 
+    def fill_gap(self, step):
+        """المسافة الأساسية × مضاعف الامتلاء، بسقف: التوسيع لا يتجاوز FILL_GAP_MAX ولا يُضرب فوق مسافة الاتجاه الواسعة."""
+        m = self.fill_mult()
+        if m <= ONE:
+            return step
+        cap = D(str(getattr(self.s, "FILL_GAP_MAX", 1.2))) / HUNDRED
+        return max(step, min(step * m, cap))
+
     def layer_gap(self, depth):
         """المسافة إلى الطبقة رقم depth تحت السابقة: كثيفة قرب السعر ومتباعدة كلما نزلنا."""
         g = D(getattr(self.s, "GRID_TIER_GROWTH", 1) or 1)
-        return self.step_pct("GRID") * (g ** max(0, depth - 1)) * self.fill_mult()
+        return self.fill_gap(self.step_pct("GRID") * (g ** max(0, depth - 1)))
 
     def track_settle(self):
         now = time.time()
@@ -1135,6 +1143,8 @@ class Engine:
                 if "insufficient" in str(e).lower():
                     t.retry_at = time.time() + 60          # هذه الصفقة: بعد دقيقة
                     self.buy_backoff_until = time.time() + 15  # كل الشراء: تهدئة قصيرة
+                else:
+                    t.retry_at = time.time() + 60          # أي رفض آخر (فلتر سعر…): لا نكرر كل ثوانٍ
                 return False
             t.order_id, t.client_id, t.buy_price, t.status = r["orderId"], cid, price, BUY_OPEN
             return True
@@ -1333,7 +1343,7 @@ class Engine:
         """أعلى مستوى شاغر تحت السعر المرجعي بخطوة واحدة على الأقل."""
         step = self.step_pct(kind)
         if kind == "GRID":
-            step = step * self.fill_mult()
+            step = self.fill_gap(step)
         taken = [x.buy_price for x in self.trades if x.kind == kind and x.status in (BUY_OPEN, BUY_PENDING)]
         level = floor_step(ref * (ONE - step), self.f.tick)
         for _ in range(500):

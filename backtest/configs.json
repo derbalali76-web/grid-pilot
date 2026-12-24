@@ -1145,5 +1145,24 @@
    "FILL_START": 0.05,
    "FILL_DOUBLE": 0.12
   }
+ },
+ "FSA1C": {
+  "title": "الدرجة أ + سقف 1.2%",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2
+  }
+ },
+ "FSA1C2": {
+  "title": "الدرجة أ + سقف 2%",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "FILL_GAP_MAX": 2.0
+  }
  }
 }

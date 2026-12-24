@@ -52,6 +52,7 @@ FILL_SPACING = True           # مسافة الشراء تتضاعف كلما ا
 FILL_START = 0.15
 FILL_DOUBLE = 0.20
 FILL_MAX_MULT = 10
+FILL_GAP_MAX = 1.2          # سقف مسافة الطبقة الواحدة بعد التوسيع (%)
 BOOST_FILL_FADE = True        # التكبير يخف كلما امتلأت الشبكة
 FADE_FROM = 0.25
 FADE_TO = 0.6
