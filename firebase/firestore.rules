@@ -24,6 +24,7 @@ service cloud.firestore {
 
     // مفتاح الخادم العام وعنوان IP: يقرؤه أي مستخدم مسجّل ليشفّر مفاتيحه
     match /public/{doc} { allow read: if request.auth != null; allow write: if false; }
+    match /owner/{doc}  { allow read, write: if isOwner(); }
 
     // طلبات الاشتراك: المشترك يرى طلبه فقط؛ المدير يرى الجميع ويغيّر الحالة
     match /subscribers/{uid} {

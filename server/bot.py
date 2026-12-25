@@ -172,9 +172,9 @@ class Supervisor:
         threading.Thread(target=self._cloud_worker, daemon=True).start()
         self.engine = self._make_engine()
         self.sub, self.sub_at = None, 0.0
-        if C.BOT_ID != "main":   # نسخة مشترك: أرباح تلقائية + حجز الاشتراك
-            import subscriber
-            self.sub = subscriber.SubProfit(self.engine, self.settings, self._save_sub_settings)
+        import subscriber        # توزيع الأرباح حسب اختيار صاحب البوت؛ حجز 10% للمشتركين فقط
+        self.sub = subscriber.SubProfit(self.engine, self.settings, self._save_sub_settings,
+                                        hold=0 if C.BOT_ID == "main" else subscriber.HOLD)
         self.last_status = self.last_dash = 0.0
         self.summary_at, self.summary_cycles, self.summary_profit = time.time(), 0, 0.0
 
@@ -327,8 +327,6 @@ class Supervisor:
             self.engine = self._make_engine()
             return "أُعيد ضبط المحاكاة"
         if typ in ("profit_mode", "release_hold", "hold_used", "ready_reset"):
-            if not self.sub:
-                raise ValueError("متاح لحسابات المشتركين فقط")
             msg = self.sub.command(typ, p or {})
             self.engine.save_state()
             return msg

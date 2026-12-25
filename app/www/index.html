@@ -453,7 +453,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 const S = { status: null, events: [], seenEvents: +(localStorage.getItem("seenEv") || 0), tab: "dash",
-            draft: null, pendingVersion: null, user: null, isOwner: true, sub: null, subs: [], pub: null, obKey: "", obEdit: false };
+            draft: null, pendingVersion: null, user: null, isOwner: true, own: null, sub: null, subs: [], pub: null, obKey: "", obEdit: false };
 let fb = null; // Firebase handles
 let unsubs = [];
 
@@ -544,7 +544,7 @@ function walletCard(s) {
   const outLine = exCash <= -1 ? `<div class="wout neg">⚠️ ينقص البوت ${m(-exCash, 0)} FDUSD عن رأس المال المحدد</div>`
     : out.length ? `<div class="wout">💤 خارج البوت (غير مستعمل): <b class="num">${out.join(" + ")}</b> ≈ <b class="num">${m(exSol * px + Math.max(0, exCash), 0)}</b></div>` : "";
   return `<div class="card wal">
-    <div class="wtop"><div><span>${I.wallet} رأس مال البوت${!S.isOwner && !DEMO ? `<button class="capAdd" id="capAdd">➕ زيادة</button>` : ""}</span><div class="wv num">${m(cap, 0)}</div></div>
+    <div class="wtop"><div><span>${I.wallet} رأس مال البوت${!DEMO ? `<button class="capAdd" id="capAdd">➕ زيادة</button>` : ""}</span><div class="wv num">${m(cap, 0)}</div></div>
       <div class="r"><span>قيمته الآن</span><div class="wv num">${m(botVal)} <small class="wd ${pnl >= 0 ? "pos" : "neg"}">${pnl >= 0 ? "+" : ""}${m(pnl)}</small></div></div></div>
     <div class="wbar"><i style="width:${pct.toFixed(1)}%"></i></div>
     <div class="wgrid">
@@ -603,7 +603,7 @@ function renderDash() {
     <div><span>${I.coin}الصفقة</span><b class="num">${usd(s.order_value, 0)}</b></div>
   </div>
 
-  ${S.isOwner ? fundCard(s) : subBanner() + subProfitCard(s)}
+  ${S.isOwner ? subProfitCard(s) : subBanner() + subProfitCard(s)}
 
   ${walletCard(s)}
   ${s.last_error ? `<div class="muted" style="margin-top:8px;color:var(--red);font-size:12px">آخر خطأ: <span class="num">${esc(s.last_error)}</span></div>` : ""}`;
@@ -1039,9 +1039,11 @@ function renderAlerts() {
     <div class="row" style="display:flex;gap:8px"><button class="btn primary" id="pushBtn">تفعيل الإشعارات</button><button class="btn ghost" id="testPush">إشعار تجريبي</button></div>
   </div>
   <div class="card"><h3>سجل التنبيهات</h3>${items || `<div class="muted">لا توجد تنبيهات بعد.</div>`}</div>
+  ${S.isOwner ? `<button class="btn ghost" id="chkBn" style="margin-bottom:8px">🔌 فحص الربط مع Binance</button>` : ""}
   ${DEMO ? "" : `<button class="btn ghost" id="logout" style="margin-bottom:12px">تسجيل الخروج</button>`}`;
   $("#pushBtn").onclick = enablePush;
   $("#testPush").onclick = () => sendCommand("test_push");
+  $("#chkBn") && ($("#chkBn").onclick = () => sendCommand("check_binance"));
   $("#logout") && ($("#logout").onclick = () => fb.auth.signOut(fb.authObj));
   if (S.events[0]) { S.seenEvents = S.events[0].ms; localStorage.setItem("seenEv", S.seenEvents); }
   updateBadge();
@@ -1420,37 +1422,49 @@ function capSheet(s) {
   const st = s.settings || {}, px = s.price || 0;
   const cap = (+st.ACTIVE_CAPITAL || 0) + (+st.RESERVE_CAPITAL || 0);
   const qty = s.bot_qty != null ? s.bot_qty : (s.base_balance || 0);
-  const botCash = Math.max(0, cap + (s.realized || 0) + (s.unrealized || 0) - qty * px);
-  const avail = Math.max(0, Math.floor((s.quote_balance || 0) - botCash));
+  const wd = S.isOwner ? 0 : ((s.fund || {}).withdrawn || 0);
+  const botCash = Math.max(0, cap + (s.realized || 0) + (s.unrealized || 0) - wd - qty * px);
+  const fdOut = Math.max(0, Math.floor((s.quote_balance || 0) - botCash));
+  const bal = (S.isOwner ? S.own : S.sub)?.bal || null;
+  const usdt = bal ? Math.floor(bal.usdt || 0) : 0, avail = fdOut + usdt;
+  let split = 56;
   const root = $("#modalRoot");
-  root.innerHTML = `<div class="modal-bg"><div class="modal"><h2>➕ زيادة رأس المال</h2>
-    <div class="muted" style="font-size:12.5px;margin-bottom:10px">رأس مالك الحالي: <b class="num">${money(cap)}</b> — FDUSD متاح خارج البوت: <b class="num">${money(avail)}</b></div>
+  root.innerHTML = `<div class="modal-bg"><div class="modal" style="max-height:none"><h2 style="margin-bottom:6px">➕ زيادة رأس المال</h2>
+    <div class="muted" style="font-size:12.5px;margin-bottom:10px">${bal ? `متاح في حسابك (من بايننس): <b class="num">FDUSD ${nf(fdOut, 0)} + USDT ${nf(usdt, 0)} = $${nf(avail, 0)}</b>` : `⏳ جارٍ قراءة رصيدك من بايننس… (FDUSD المتاح خارج البوت: <b class="num">$${nf(fdOut, 0)}</b>)`}</div>
     <input id="capIn" class="inp num" inputmode="decimal" style="width:100%;box-sizing:border-box;text-align:center;font-size:16px" placeholder="المبلغ">
     <div style="display:flex;gap:6px;margin-top:8px">${[200, 500, 1000].map(v => `<button class="btn ghost" style="flex:1;padding:6px;font-size:12.5px" data-v="${v}">${v}</button>`).join("")}
       <button class="btn ghost" style="flex:1;padding:6px;font-size:12.5px" data-v="${avail}">الكل</button></div>
+    <div style="font-size:13px;color:var(--mute);margin:12px 0 0">أين تضيفه؟</div>${splitSlider("capSplit", 56)}
     <div id="capBox"></div>
-    <div class="muted" style="font-size:12px;line-height:1.8">إن لم يكفِ FDUSD، يحوّل البوت الباقي من USDT تلقائياً دون عمولة، ثم يوزع المبلغ على قاعدتنا الرابحة (56% تداول / 44% احتياط). لا يُحتسب على المبلغ الجديد أي اشتراك، فقط على أرباحه.</div>
+    <div class="muted" style="font-size:12px;line-height:1.8">لا يُقبل أكثر من رصيدك الحقيقي في بايننس. إن لم يكفِ FDUSD، يحوّل البوت الباقي من USDT تلقائياً دون عمولة.${S.isOwner ? "" : " لا يُحتسب على المبلغ الجديد أي اشتراك، فقط على أرباحه."}</div>
     <div class="row" style="margin-top:12px;gap:8px"><button class="btn primary" style="flex:2" id="capOk">تأكيد الزيادة</button><button class="btn ghost" style="flex:1" id="mNo">إلغاء</button></div></div></div>`;
   const close = () => root.innerHTML = "", inp = $("#capIn");
-  const upd = () => { const v = +inp.value || 0, a = v * TRADE_SHARE;
-    $("#capBox").innerHTML = v > 0 ? `<div class="obx"><div class="rw"><span>للتداول (56%)</span><b class="num">+${money(a)}</b></div>
-      <div class="rw"><span>للاحتياط (44%)</span><b class="num">+${money(v - a)}</b></div>
+  const upd = () => { const v = +inp.value || 0, a = v * split / 100;
+    $("#capBox").innerHTML = v > 0 ? `<div class="obx"><div class="rw"><span>📈 رأس مال التداول</span><b class="num">+${money(a)}</b></div>
+      <div class="rw"><span>🛡️ الاحتياط</span><b class="num">+${money(v - a)}</b></div>
       <div class="rw" style="border-top:1px solid var(--line);padding-top:4px"><span>رأس المال الجديد</span><b class="num" style="color:var(--gold2);font-size:17px">${money(cap + v)}</b></div>
-      ${v > avail ? `<div style="font-size:12px;color:var(--gold2)">🔄 سيُحوَّل ${money(v - avail)} من USDT إلى FDUSD تلقائياً</div>` : ""}</div>` : ""; };
+      ${v > avail ? `<div style="color:var(--red);font-size:12px">⚠️ أكثر من رصيدك في بايننس ($${nf(avail, 0)})</div>`
+        : v > fdOut ? `<div style="font-size:12px;color:var(--gold2)">🔄 سيُحوَّل ${money(v - fdOut)} من USDT إلى FDUSD تلقائياً</div>` : ""}</div>` : ""; };
   inp.oninput = upd;
+  bindSlider(root, "capSplit", v => { split = v; upd(); });
   root.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { inp.value = b.dataset.v; upd(); });
   $(".modal-bg").onclick = e => { if (e.target.classList.contains("modal-bg")) close(); };
   $("#mNo").onclick = close;
   $("#capOk").onclick = () => { const v = Math.floor(+inp.value || 0);
     if (v < 10) return toast("اكتب مبلغاً صحيحاً", "bad");
+    if (!bal) return toast("انتظر قراءة رصيدك من بايننس (دقيقتان)", "bad");
+    if (v > avail) return toast(`المبلغ أكبر من رصيدك في بايننس ($${nf(avail, 0)})`, "bad");
     close();
-    fb.fs.updateDoc(fb.fs.doc(fb.db, "subscribers", S.user.uid), {add_req: {id: Date.now(), amount: v, from_usdt: Math.max(0, v - avail)}, updated_at: fb.fs.serverTimestamp()})
+    const ref = S.isOwner ? fb.fs.doc(fb.db, "owner", "main") : fb.fs.doc(fb.db, "subscribers", S.user.uid);
+    const req = {add_req: {id: Date.now(), amount: v, from_usdt: Math.max(0, v - fdOut), split}, updated_at: fb.fs.serverTimestamp()};
+    (S.isOwner ? fb.fs.setDoc(ref, req, {merge: true}) : fb.fs.updateDoc(ref, req))
       .then(() => toast("أُرسل الطلب… يصلك تأكيد خلال دقائق"), e => toast("فشل الإرسال: " + e.code, "bad")); };
 }
 
 /* ---------- الاشتراك والأرباح (المشترك) ---------- */
 const PMODES = {
-  AUTO: ["🤖", "تلقائي", "البوت يوزّع أرباحك بنفسه: <b>56%</b> تكبّر صفقاتك، و<b>44%</b> تقوّي الاحتياط."],
+  AUTO: ["🤖", "تلقائي", "<b>56%</b> تكبّر صفقاتك، و<b>44%</b> تقوّي الاحتياط — النسبة الرابحة."],
+  CUSTOM: ["✏️", "أنا أحدد", "اختر كم من أرباحك يذهب لرأس مال التداول وكم للاحتياط:"],
   GAP: ["🛡️", "سدّ الفجوة", "أرباحك تشتري في المنطقة الفارغة بين شبكتك والاحتياط، فلا يتوقف البوت إن نزل السعر هناك."],
   COLLECT: ["💵", "اجمعها لي", "أرباحك تبقى جانباً في حسابك ولا يتداول بها البوت. اسحبها متى شئت."]};
 const fmtDate = ms => new Date(ms).toLocaleDateString("ar-DZ", {day: "numeric", month: "long"});
@@ -1482,27 +1496,45 @@ function subBanner() {
       <span style="font-size:13.5px">🔔 تجديد الاشتراك: <b class="num" style="color:var(--gold2)">${nf(b.due - b.paid)} USDT</b></span><span style="font-size:12px;color:var(--gold2)">ادفع ‹</span></div>`;
   return "";
 }
+function splitSlider(id, v) {
+  return `<div style="margin-top:8px"><input type="range" id="${id}" dir="rtl" min="0" max="100" step="1" value="${v}" style="width:100%;accent-color:#F0B94B">
+    <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-top:2px"><span>📈 لرأس المال <b class="num" style="color:var(--gold2)" id="${id}A">${v}%</b></span><span>🛡️ للاحتياط <b class="num" style="color:#7aa7ff" id="${id}B">${100 - v}%</b></span></div>
+    <div style="display:flex;gap:6px;margin-top:6px">${[[100, "كله للتداول"], [70, "70 / 30"], [56, "56 / 44"], [0, "كله للاحتياط"]].map(([n, t]) =>
+      `<button class="btn ghost" style="flex:1;padding:4px;font-size:11.5px" data-sp="${id}" data-v="${n}"><bdi dir="ltr">${t}</bdi></button>`).join("")}</div></div>`;
+}
+function bindSlider(root, id, onChange) {
+  const el = root.querySelector("#" + id); if (!el) return;
+  const upd = () => { const v = +el.value; root.querySelector("#" + id + "A").textContent = v + "%"; root.querySelector("#" + id + "B").textContent = (100 - v) + "%"; onChange && onChange(v); };
+  el.oninput = upd;
+  root.querySelectorAll(`[data-sp="${id}"]`).forEach(b => b.onclick = e => { e.stopPropagation(); el.value = b.dataset.v; upd(); });
+}
 function subProfitCard(s) {
-  const p = s.sub || {mode: "AUTO", held: 0, ready: 0}, m = PMODES[p.mode] || PMODES.AUTO;
+  const p = s.sub || {mode: S.isOwner ? "NONE" : "AUTO", held: 0, ready: 0, pending: 0};
+  const m = p.mode === "NONE" ? ["⚙️", "اختر"] : (PMODES[p.mode] || PMODES.AUTO);
+  const lbl = p.mode === "CUSTOM" ? `${m[0]} ${p.split}/${100 - p.split}` : `${m[0]} ${m[1]}`;
+  const first = S.isOwner ? `<div><span>⏳ بانتظار التوزيع</span><b class="num" style="color:var(--gold2)">${usd(p.mode === "NONE" ? ((s.fund || {}).amount || 0) : p.pending)}</b></div>`
+    : `<div><span>🔒 محجوز للاشتراك</span><b class="num" style="color:#7aa7ff">${usd(p.held)}</b></div>`;
   return `<div class="card cmp" id="subProf" style="cursor:pointer">
-    <div style="display:flex;justify-content:space-between;align-items:center"><b>💰 أرباحك</b><span style="font-size:12.5px;color:var(--gold2)">${m[0]} ${m[1]} ‹</span></div>
-    <div class="grid3 tight" style="grid-template-columns:1fr 1fr;margin-top:8px">
-      <div><span>🔒 محجوز للاشتراك</span><b class="num" style="color:#7aa7ff">${usd(p.held)}</b></div>
+    <div style="display:flex;justify-content:space-between;align-items:center"><b>💰 أرباحك</b><span style="font-size:12.5px;color:var(--gold2)">${lbl} ‹</span></div>
+    <div class="grid3 tight" style="grid-template-columns:1fr 1fr;margin-top:8px">${first}
       <div><span>💵 جاهزة للسحب</span><b class="num" style="color:var(--green)">${usd(p.ready)}</b></div></div></div>`;
 }
 function profitSheet(s) {
-  const p = s.sub || {mode: "AUTO", held: 0, ready: 0};
-  let mode = p.mode || "AUTO";
+  const p = s.sub || {mode: "AUTO", held: 0, ready: 0, pending: 0, split: 56};
+  let mode = p.mode && p.mode !== "NONE" ? p.mode : "AUTO", split = p.split ?? 56;
+  const fundNow = (s.fund || {}).amount || 0;
   const root = $("#modalRoot");
   const draw = () => {
     root.innerHTML = `<div class="modal-bg"><div class="modal" style="max-height:none"><h2 style="margin-bottom:10px">💰 ماذا تفعل بأرباحك؟</h2>
-      <div class="obx" style="border-color:rgba(122,167,255,.45);background:rgba(122,167,255,.07)">
+      ${S.isOwner ? `<div class="obx"><div class="rw"><span>${p.mode === "NONE" ? "في الصندوق الآن (يوزَّع حسب اختيارك)" : "ربح بانتظار التوزيع"}</span><b class="num" style="color:var(--gold2)">$${nf(p.mode === "NONE" ? fundNow : p.pending)}</b></div>
+        <div class="rw"><span style="font-size:11.5px;color:var(--mute)">يوزّعه البوت تلقائياً كل 5 دقائق حين يتجاوز 1$</span></div></div>`
+      : `<div class="obx" style="border-color:rgba(122,167,255,.45);background:rgba(122,167,255,.07)">
         <div class="rw"><span>🔒 محجوز لاشتراكك</span><b class="num" style="font-size:18px;color:#7aa7ff">$${nf(p.held)}</b></div>
         <div class="rw"><span style="font-size:11.5px;color:var(--mute)">10% من كل ربح تُحجز لتدفع اشتراكك بسهولة</span>
-        <button class="btn ghost" id="relHold" style="flex:none;width:auto;padding:3px 9px;font-size:11.5px" ${p.held > 0 ? "" : "disabled"}>إلغاء الحجز</button></div></div>
-      <div style="font-size:13px;color:var(--mute);margin:10px 0 2px">اختر ما يفعله البوت بباقي الأرباح:</div>
+        <button class="btn ghost" id="relHold" style="flex:none;width:auto;padding:3px 9px;font-size:11.5px" ${p.held > 0 ? "" : "disabled"}>إلغاء الحجز</button></div></div>`}
+      <div style="font-size:13px;color:var(--mute);margin:10px 0 2px">اختر ما يفعله البوت ${S.isOwner ? "بأرباحك" : "بباقي الأرباح"}:</div>
       ${Object.entries(PMODES).map(([k, [ic, t, d]]) => `<div class="popt ${mode === k ? "on" : ""}" data-m="${k}"><span class="dot"></span>
-        <div style="flex:1"><div style="display:flex;justify-content:space-between;align-items:center"><b>${ic} ${t}</b>${k === "AUTO" ? `<span style="font-size:11px;background:rgba(240,185,11,.18);color:var(--gold2);padding:2px 8px;border-radius:8px">موصى به</span>` : ""}</div><p>${d}</p></div></div>`).join("")}
+        <div style="flex:1"><div style="display:flex;justify-content:space-between;align-items:center"><b>${ic} ${t}</b>${k === "AUTO" ? `<span style="font-size:11px;background:rgba(240,185,11,.18);color:var(--gold2);padding:2px 8px;border-radius:8px">موصى به</span>` : ""}</div><p>${d}</p>${k === "CUSTOM" && mode === "CUSTOM" ? splitSlider("pmSplit", split) : ""}</div></div>`).join("")}
       <div class="obx"><div class="rw"><span>أرباح جاهزة للسحب</span><b class="num" style="color:var(--green)">$${nf(p.ready)}</b></div>
         ${p.ready > 0 ? `<div class="rw"><span style="font-size:11.5px;color:var(--mute)">بعد سحبها من بايننس اضغط:</span><button class="btn ghost" id="rdyReset" style="flex:none;width:auto;padding:3px 9px;font-size:11.5px">سحبتها ✓</button></div>` : ""}</div>
       <div class="muted" style="font-size:11.5px">يُطبَّق اختيارك على الأرباح القادمة، وتستطيع تغييره في أي وقت.</div>
@@ -1510,10 +1542,11 @@ function profitSheet(s) {
     const close = () => root.innerHTML = "";
     $(".modal-bg").onclick = e => { if (e.target.classList.contains("modal-bg")) close(); };
     $("#mNo").onclick = close;
-    root.querySelectorAll("[data-m]").forEach(x => x.onclick = () => { mode = x.dataset.m; draw(); });
-    $("#pmSave").onclick = () => { close(); if (mode !== p.mode) sendCommand("profit_mode", {mode}); };
-    $("#relHold").onclick = () => { close(); modal({title: "إلغاء حجز الاشتراك", confirm: "إلغاء الحجز",
-      body: `سيعود <b class="num">$${nf(p.held)}</b> للتداول.<br>المستحق لاشتراكك في نهاية الشهر لا يتغير، وستدفعه من مال آخر.`, onOk: () => sendCommand("release_hold")}); };
+    root.querySelectorAll("[data-m]").forEach(x => x.onclick = e => { if (e.target.closest("input,button")) return; if (mode !== x.dataset.m) { mode = x.dataset.m; draw(); } });
+    bindSlider(root, "pmSplit", v => split = v);
+    $("#pmSave").onclick = () => { close(); if (mode !== p.mode || (mode === "CUSTOM" && split !== p.split)) sendCommand("profit_mode", {mode, split}); };
+    $("#relHold") && ($("#relHold").onclick = () => { close(); modal({title: "إلغاء حجز الاشتراك", confirm: "إلغاء الحجز",
+      body: `سيعود <b class="num">$${nf(p.held)}</b> للتداول.<br>المستحق لاشتراكك في نهاية الشهر لا يتغير، وستدفعه من مال آخر.`, onOk: () => sendCommand("release_hold")}); });
     $("#rdyReset") && ($("#rdyReset").onclick = () => { close(); sendCommand("ready_reset"); });
   };
   draw();
@@ -1565,11 +1598,16 @@ async function bootFirebase() {
     $("#app").classList.add("hidden"); $("#onboard").classList.add("hidden");
     if (!user) return;
     $("nav [data-tab=subs]").classList.toggle("hidden", !S.isOwner);
-    $("nav [data-tab=set]").classList.toggle("hidden", !S.isOwner);   // المشترك يعمل بقاعدتنا دون تعديل
-    $("nav .in").classList.toggle("n5", S.isOwner);
+    $("nav [data-tab=set]").classList.add("hidden");   // بقاعدتنا: الأرقام تُدار تلقائياً؛ الزيادة من زر رأس المال
+    $("nav .in").classList.remove("n5");
     $("nav .in").classList.toggle("n3", !S.isOwner);
     if (S.isOwner) {  // المدير: بوته main + قائمة المشتركين
       BOT_ID = "main"; startBot();
+      if (S.tab === "set") openTab("dash");
+      unsubs.push(fs.onSnapshot(fs.doc(fb.db, "owner", "main"), snap => {
+        const prev = S.own; S.own = snap.exists() ? snap.data() : {};
+        if (prev && S.own.add_msg && S.own.add_msg !== prev.add_msg) toast(S.own.add_msg, S.own.add_msg.startsWith("✅") ? "ok" : "");
+      }, () => {}));
       unsubs.push(fs.onSnapshot(fs.collection(fb.db, "subscribers"), snap => {
         S.subs = snap.docs.map(d => ({uid: d.id, ...d.data()}));
         const n = S.subs.filter(x => x.status === "pending" && x.key_ok).length, b = $("#subsBadge");
@@ -1688,7 +1726,7 @@ const Demo = {
 };
 
 /* ---------- boot ---------- */
-if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !DEMO) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !DEMO && !window.Capacitor?.isNativePlatform?.()) navigator.serviceWorker.register("sw.js").catch(() => {});
 if (DEMO) { $("#app").classList.remove("hidden"); $("#demoBanner").classList.remove("hidden"); Demo.init(); }
 else bootFirebase().catch(e => { document.body.innerHTML = `<div class="login"><h1>خطأ في الاتصال</h1><p class="num">${esc(e.message)}</p></div>`; });
 </script>

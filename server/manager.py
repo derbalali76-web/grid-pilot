@@ -132,6 +132,7 @@ def check_binance(key, secret):
                if b["asset"] in ("USDT", "FDUSD")}
     except Exception:
         bal = {}
+    check_binance.last_bal = bal
     return True, "✅ المفتاح سليم — رصيدك: " + ", ".join(f"{a} {v:,.2f}" for a, v in bal.items())
 
 
@@ -153,6 +154,8 @@ def now_ms():
 
 def user_client(uid):
     from binance.client import Client
+    if uid == "main":
+        return Client(*_owner_keys())
     env = {}
     with open(os.path.join(USERS_DIR, uid, ".env")) as fh:
         for line in fh:
@@ -297,9 +300,16 @@ class Manager:
         if data.get("enc_keys"):
             try:
                 k, s = decrypt_keys(self.priv, data["enc_keys"])
+                check_binance.last_bal = {}
                 ok, msg = check_binance(k, s)
+                bal = check_binance.last_bal
+                total = bal.get("FDUSD", 0) + bal.get("USDT", 0)
+                if ok and float(data.get("capital") or 0) > total + 0.5:
+                    ok, msg = False, f"رأس المال ({float(data.get('capital') or 0):,.0f}$) أكبر من رصيدك في بايننس ({total:,.2f}$ من FDUSD و USDT) — عدّل المبلغ"
                 if ok:
                     self.save_keys(uid, k, s)
+                if bal:
+                    upd["bal"] = {"fdusd": bal.get("FDUSD", 0), "usdt": bal.get("USDT", 0), "at": now_ms()}
             except Exception as e:
                 ok, msg = False, f"تعذّر قراءة المفتاح ({type(e).__name__})"
             upd.update({"enc_keys": firestore.DELETE_FIELD, "key_ok": ok, "key_msg": msg,
@@ -379,13 +389,19 @@ class Manager:
 
     # ---------------- زيادة رأس المال ----------------
     def add_capital(self, uid, req):
-        ref = self.db.collection("subscribers").document(uid)
+        ref = self.db.collection("owner").document("main") if uid == "main" else self.db.collection("subscribers").document(uid)
         try:
             amount = float(req.get("amount") or 0)
             from_usdt = max(0.0, min(amount, float(req.get("from_usdt") or 0)))
+            share = max(0.0, min(1.0, float(req.get("split", TRADE_SHARE * 100)) / 100))
             if amount < 10:
                 raise ValueError("مبلغ غير صحيح")
             c = user_client(uid)
+            usdt, fd = free_bal(c, "USDT"), free_bal(c, "FDUSD")
+            if from_usdt > usdt + 0.01:
+                raise ValueError(f"رصيد USDT غير كافٍ ({usdt:,.2f})")
+            if amount - from_usdt > fd + 0.01:
+                raise ValueError(f"رصيد FDUSD غير كافٍ ({fd:,.2f})")
             if from_usdt >= 5:
                 ref.set({"add_msg": f"جارٍ تحويل {from_usdt:,.2f} USDT إلى FDUSD…"}, merge=True)
                 got = usdt_to_fdusd(c, from_usdt)
@@ -393,12 +409,12 @@ class Manager:
                     amount -= (from_usdt - got)
             sref = self.db.collection("bots").document(uid).collection("config").document("settings")
             st = sref.get().to_dict() or {}
-            a = round(amount * TRADE_SHARE, 2)
+            a = round(amount * share, 2)
             st["ACTIVE_CAPITAL"] = round(float(st.get("ACTIVE_CAPITAL", 0)) + a, 2)
             st["RESERVE_CAPITAL"] = round(float(st.get("RESERVE_CAPITAL", 0)) + amount - a, 2)
             st["version"] = now_ms()
             sref.set(st)
-            ref.set({"add_done": req.get("id"), "capital": firestore.Increment(round(amount, 2)),
+            ref.set({"add_done": req.get("id"), **({} if uid == "main" else {"capital": firestore.Increment(round(amount, 2))}),
                      "add_msg": f"✅ أُضيف {amount:,.2f}$ — تداول +{a:,.2f} / احتياط +{amount - a:,.2f}"}, merge=True)
             self.notify(uid, "➕ زيادة رأس المال", f"أُضيف {amount:,.2f}$ لبوتك", "success")
         except Exception as e:
@@ -411,6 +427,28 @@ class Manager:
     def realized_of(self, uid):
         d = self.db.collection("bots").document(uid).collection("live").document("status").get()
         return float((d.to_dict() or {}).get("realized") or 0) if d.exists else None
+
+    def balances_tick(self):
+        """رصيد بايننس الحقيقي (FDUSD/USDT) لكل مشترك يعمل وللمدير: يُعرض في نافذة الزيادة ويمنع إضافة أكثر مما يملك."""
+        targets = [("main", self.db.collection("owner").document("main"))]
+        for doc in self.db.collection("subscribers").stream():
+            d = doc.to_dict() or {}
+            if d.get("running") and d.get("status") in ("approved", "paused"):
+                targets.append((doc.id, doc.reference))
+        for uid, ref in targets:
+            try:
+                c = user_client(uid)
+                ref.set({"bal": {"fdusd": free_bal(c, "FDUSD"), "usdt": free_bal(c, "USDT"), "at": now_ms()}}, merge=True)
+            except Exception as e:
+                log.warning("balance %s failed: %s", uid, e)
+
+    def on_owner(self, docs, changes, read_time):
+        for d in docs:
+            data = d.to_dict() or {}
+            req = data.get("add_req") or {}
+            if req.get("id") and req.get("id") != data.get("add_done") and "main" not in self.busy:
+                self.busy.add("main")
+                threading.Thread(target=self.add_capital, args=("main", req), daemon=True).start()
 
     def billing_tick(self):
         t = now_ms()
@@ -526,6 +564,7 @@ class Manager:
         os.makedirs(USERS_DIR, exist_ok=True)
         self.publish_public()
         watch = self.db.collection("subscribers").on_snapshot(self.on_snapshot)
+        self.db.collection("owner").document("main").on_snapshot(self.on_owner)
         log.info("Manager running (max %d subscribers)", MAX_SUBSCRIBERS)
         if PAY_KEY and not os.path.exists(SEEN_FILE):   # أول تشغيل: لا نحتسب التحويلات القديمة كدفعات
             try:
@@ -539,7 +578,7 @@ class Manager:
         try:
             while True:
                 time.sleep(120)
-                for fn in (self.payments_tick, self.billing_tick):
+                for fn in (self.payments_tick, self.billing_tick, self.balances_tick):
                     try:
                         with self.lock:
                             fn()
