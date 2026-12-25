@@ -287,6 +287,16 @@ main{padding:4px 16px calc(96px + var(--safe-b));max-width:640px;margin:0 auto}
 nav{position:fixed;bottom:0;left:0;right:0;z-index:30;padding:8px 12px calc(10px + var(--safe-b));
   background:rgba(11,15,23,.86);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line)}
 nav .in{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
+nav .in.n5{grid-template-columns:repeat(5,1fr)}
+#onboard{max-width:520px;margin:0 auto;padding:20px 14px 40px}
+#onboard label{display:block;font-size:12.5px;color:var(--mute);margin:10px 0 4px}
+#onboard .inp{margin:0;width:100%;box-sizing:border-box}
+.obx{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:13px;line-height:1.9}
+.obx .rw,.sbc .rw{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.sbc{padding:11px 14px;margin-bottom:8px}
+.sbc .rw small{font-size:12.5px;color:var(--mute)}
+.sbc.new{border-color:rgba(240,185,11,.5)}
+.capAdd{font-size:11.5px;color:var(--gold2);border:1px solid rgba(240,185,11,.4);border-radius:8px;padding:1px 7px;margin-inline-start:6px;background:none}
 nav button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0;color:var(--dim);font-size:11.5px;font-weight:700;position:relative}
 nav button svg{width:23px;height:23px}
 nav button.on{color:var(--gold)}
@@ -374,8 +384,13 @@ header{padding-top:calc(8px + var(--safe-t));padding-bottom:6px}
   <input id="email" class="inp" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
   <input id="pass" class="inp" type="password" placeholder="كلمة المرور" autocomplete="current-password">
   <button id="loginBtn" class="btn primary">تسجيل الدخول</button>
+  <button id="signupBtn" class="btn ghost" style="margin-top:10px">إنشاء حساب مشترك جديد</button>
+  <div class="muted" style="font-size:12px;margin-top:10px;text-align:center">🎁 الشهر الأول مجاني</div>
   <div id="loginErr" class="err" style="color:var(--red);margin-top:12px;font-size:13px"></div>
 </section>
+
+<!-- ================= ONBOARD (المشتركون قبل تشغيل بوتهم) ================= -->
+<section id="onboard" class="hidden"></section>
 
 <!-- ================= APP ================= -->
 <section id="app" class="hidden">
@@ -403,6 +418,7 @@ header{padding-top:calc(8px + var(--safe-t));padding-bottom:6px}
     <div id="tab-alerts" class="tab hidden"></div>
     <!-- ---------- History ---------- -->
     <div id="tab-hist" class="tab hidden"></div>
+    <div id="tab-subs" class="tab hidden"></div>
   </main>
 
   <nav><div class="in">
@@ -410,6 +426,7 @@ header{padding-top:calc(8px + var(--safe-t));padding-bottom:6px}
     <button data-tab="grid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/><circle cx="17" cy="10" r="2" fill="currentColor"/></svg>الشبكة</button>
     <button data-tab="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>الإعدادات</button>
     <button data-tab="hist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>السجل</button>
+    <button data-tab="subs" class="hidden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.9.3 5 2.6 5 5.8"/></svg>المشتركون<span class="badge hidden" id="subsBadge"></span></button>
   </div></nav>
 </section>
 
@@ -420,15 +437,18 @@ header{padding-top:calc(8px + var(--safe-t));padding-bottom:6px}
    Grid Pilot — تطبيق التحكم بالبوت (PWA / Capacitor)
    ===================================================================== */
 const CFG = self.FIREBASE_CONFIG || null;
-const BOT_ID = self.BOT_ID || "main";
+let BOT_ID = self.BOT_ID || "main";
+const OWNER_UID = "gSK9pjkc0AfnQzzmy8LH6NqwHj43";  // حساب المدير (علي)
+const TRADE_SHARE = 0.56;                           // قاعدتنا: 56% تداول / 44% احتياط
 const DEMO = !CFG || !CFG.apiKey || CFG.apiKey.startsWith("YOUR");
 const FB_V = "10.12.2";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 const S = { status: null, events: [], seenEvents: +(localStorage.getItem("seenEv") || 0), tab: "dash",
-            draft: null, pendingVersion: null, user: null };
+            draft: null, pendingVersion: null, user: null, isOwner: true, sub: null, subs: [], pub: null, obKey: "", obEdit: false };
 let fb = null; // Firebase handles
+let unsubs = [];
 
 /* ---------- formatting ---------- */
 const nf = (v, d = 2) => (v == null || isNaN(v)) ? "—" : Number(v).toLocaleString("en-US", {minimumFractionDigits: d, maximumFractionDigits: d});
@@ -517,7 +537,7 @@ function walletCard(s) {
   const outLine = exCash <= -1 ? `<div class="wout neg">⚠️ ينقص البوت ${m(-exCash, 0)} FDUSD عن رأس المال المحدد</div>`
     : out.length ? `<div class="wout">💤 خارج البوت (غير مستعمل): <b class="num">${out.join(" + ")}</b> ≈ <b class="num">${m(exSol * px + Math.max(0, exCash), 0)}</b></div>` : "";
   return `<div class="card wal">
-    <div class="wtop"><div><span>${I.wallet} رأس مال البوت</span><div class="wv num">${m(cap, 0)}</div></div>
+    <div class="wtop"><div><span>${I.wallet} رأس مال البوت${!S.isOwner && !DEMO ? `<button class="capAdd" id="capAdd">➕ زيادة</button>` : ""}</span><div class="wv num">${m(cap, 0)}</div></div>
       <div class="r"><span>قيمته الآن</span><div class="wv num">${m(botVal)} <small class="wd ${pnl >= 0 ? "pos" : "neg"}">${pnl >= 0 ? "+" : ""}${m(pnl)}</small></div></div></div>
     <div class="wbar"><i style="width:${pct.toFixed(1)}%"></i></div>
     <div class="wgrid">
@@ -582,6 +602,7 @@ function renderDash() {
   ${s.last_error ? `<div class="muted" style="margin-top:8px;color:var(--red);font-size:12px">آخر خطأ: <span class="num">${esc(s.last_error)}</span></div>` : ""}`;
   updateCtl(ctl);
   el.querySelectorAll("[data-fund]").forEach(b => b.onclick = () => fundSheet(s, b.dataset.fund));
+  $("#capAdd") && ($("#capAdd").onclick = e => { e.stopPropagation(); capSheet(s); });
   $("#recenterBtn") && ($("#recenterBtn").onclick = () => {
     const net = (s.unrealized || 0);
     modal({title: "إعادة التمركز", danger: true, confirm: "بيع وإعادة التمركز",
@@ -1139,6 +1160,7 @@ function renderAll() {
   if (S.tab === "set" && !document.activeElement?.matches?.("#tab-set input")) renderSettings();
   if (S.tab === "alerts") renderAlerts();
   if (S.tab === "hist") renderHistory();
+  if (S.tab === "subs") renderSubs();
   $("#hBell").classList.toggle("on", S.tab === "alerts");
   updateBadge();
 }
@@ -1227,6 +1249,193 @@ async function saveToken(token, platform) {
 }
 
 /* =====================================================================
+   المشتركون: بدء بوت، التسجيل، لوحة الإدارة، زيادة رأس المال
+   ===================================================================== */
+function startBot() {
+  const fs = fb.fs; S.botOn = true;
+  $("#app").classList.remove("hidden"); renderAll();
+  unsubs.push(fs.onSnapshot(fs.doc(fb.db, "bots", BOT_ID, "live", "status"),
+    snap => snap.exists() && onStatus(snap.data()),
+    err => toast("لا صلاحية للقراءة: تحقق من قواعد Firestore", "bad")));
+  unsubs.push(fs.onSnapshot(fs.query(fs.collection(fb.db, "bots", BOT_ID, "events"), fs.orderBy("ts", "desc"), fs.limit(60)), snap => {
+    S.events = snap.docs.map(d => ({...d.data(), ms: toMs(d.data().ts)}));
+    if (S.tab === "alerts") renderAlerts(); else updateBadge();
+  }));
+}
+const money = v => `$${nf(v, 0)}`;
+function copyText(t) {
+  (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => toast("نُسخ ✓", "ok"), () => {
+    const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select();
+    try { document.execCommand("copy"); toast("نُسخ ✓", "ok"); } catch (e) {} a.remove(); });
+}
+async function loadPub() {
+  if (S.pub) return S.pub;
+  const d = await fb.fs.getDoc(fb.fs.doc(fb.db, "public", "server"));
+  S.pub = d.exists() ? d.data() : null; return S.pub;
+}
+async function encKeys(k, sec) {  // RSA-OAEP: لا يفكها إلا الخادم
+  const der = Uint8Array.from(atob(S.pub.pubkey), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("spki", der, {name: "RSA-OAEP", hash: "SHA-256"}, false, ["encrypt"]);
+  const ct = await crypto.subtle.encrypt({name: "RSA-OAEP"}, key, new TextEncoder().encode(JSON.stringify({k, s: sec})));
+  return btoa(String.fromCharCode(...new Uint8Array(ct)));
+}
+function splitBox(cap) {
+  const a = cap * TRADE_SHARE;
+  return `<div class="obx"><div class="rw"><span>رأس المال</span><b class="num">${money(cap)}</b></div>
+    <div class="rw"><span>للتداول (56%)</span><b class="num">${money(a)}</b></div>
+    <div class="rw"><span>للاحتياط (44%)</span><b class="num">${money(cap - a)}</b></div></div>`;
+}
+async function renderOnboard() {
+  const el = $("#onboard"), d = S.sub;
+  const key = JSON.stringify([!!d, d?.status, d?.key_ok, d?.key_msg, d?.run_msg, d?.running, S.obEdit]);
+  if (key === S.obKey) return; S.obKey = key;
+  const logout = `<button class="btn ghost" id="obOut" style="width:100%;margin-top:14px">تسجيل الخروج</button>`;
+  const bind = () => { $("#obOut").onclick = () => fb.auth.signOut(fb.authObj); $("#obEdit") && ($("#obEdit").onclick = () => { S.obEdit = true; renderOnboard(); }); };
+  const box = (ic, title, body, extra = "") => { el.innerHTML = `<div class="card" style="text-align:center;padding:22px 16px">
+    <div style="font-size:44px">${ic}</div><h2 style="margin:6px 0 10px">${title}</h2>${body}${extra}</div>${logout}`; bind(); };
+  if (!d || S.obEdit) return renderSignup();
+  if (d.status === "pending") {
+    if (d.key_ok === false) return box("⚠️", "المفتاح يحتاج تصحيحاً", `<div style="color:var(--red);font-size:13.5px;line-height:1.8">${esc(d.key_msg || "")}</div>`,
+      `<button class="btn primary" id="obEdit" style="width:100%;margin-top:14px">تعديل البيانات</button>`);
+    if (d.key_ok == null) return box("🔍", "جارٍ فحص مفتاحك…", `<div class="muted" style="font-size:13px">يستغرق ثوانٍ قليلة.</div>`);
+    return box("⏳", "طلبك قيد المراجعة", `<div style="font-size:13px;color:var(--green);margin-bottom:8px">${esc(d.key_msg || "✅ المفتاح سليم")}</div>
+      <div class="muted" style="font-size:13px;line-height:1.9">سيبدأ بوتك تلقائياً فور الموافقة على طلبك.</div>
+      <div style="text-align:right">${splitBox(+d.capital || 0)}</div>`, `<button class="btn ghost" id="obEdit" style="width:100%">تعديل البيانات</button>`);
+  }
+  if (d.status === "approved" || d.status === "paused") return box("🚀", "جارٍ تشغيل بوتك…", `<div class="muted" style="font-size:13px">${esc(d.run_msg || "لحظات ويظهر لك بوتك.")}</div>`);
+  if (d.status === "rejected") return box("✋", "لم يُقبل طلبك", `<div class="muted" style="font-size:13px">تواصل مع صاحب البوت لمعرفة السبب.</div>`);
+  return box("⛔", "اشتراكك متوقف", `<div class="muted" style="font-size:13px">بوتك متوقف وأُلغيت أوامره. أموالك في حسابك كما هي.</div>`);
+}
+async function renderSignup() {
+  const el = $("#onboard"), d = S.sub || {};
+  el.innerHTML = `<div class="skeleton">…</div>`;
+  const pub = await loadPub().catch(() => null);
+  if (!pub) { el.innerHTML = `<div class="card">الخادم غير متاح حالياً، حاول لاحقاً.</div><button class="btn ghost" id="obOut" style="width:100%">تسجيل الخروج</button>`;
+    return $("#obOut").onclick = () => fb.auth.signOut(fb.authObj); }
+  const minCap = +pub.min_capital || 500;
+  el.innerHTML = `<div class="card">
+    <h2 style="margin-bottom:4px">👋 مرحباً بك في Grid Pilot</h2>
+    <div style="font-size:13px;color:var(--green)">🎁 الشهر الأول مجاني — بعده 10% من أرباحك المحققة فقط</div>
+    <label>اسمك</label><input id="obName" class="inp" value="${esc(d.name || "")}">
+    <label>معرّف Binance الخاص بك (لنتعرف على دفعاتك)</label><input id="obBid" class="inp num" inputmode="numeric" value="${esc(d.binance_id || "")}">
+    <div class="obx"><b>🔑 أنشئ مفتاح API في بايننس:</b><br>✅ فعّل: <b>Spot Trading</b> فقط<br>⛔ لا تفعّل: <b>السحب</b> أبداً
+      <div class="rw"><span>🌐 قيّده على IP الخادم: <b class="num">${esc(pub.ip)}</b></span><button class="btn ghost" id="obIp" style="flex:none;width:auto;padding:3px 10px;font-size:12px">نسخ</button></div></div>
+    <label>API Key</label><input id="obKey" class="inp num" autocomplete="off" spellcheck="false">
+    <label>Secret Key</label><input id="obSec" class="inp num" type="password" autocomplete="off">
+    <label>رأس المال الذي يتداول به البوت (FDUSD) — الحد الأدنى ${minCap}$</label><input id="obCap" class="inp num" inputmode="decimal" value="${esc(d.capital || "")}">
+    <div id="obSplit"></div>
+    <div class="muted" style="font-size:12px;margin-top:8px">🔒 مفتاحك يُشفَّر على هاتفك ولا يقرؤه إلا الخادم، ولا يستطيع أحد السحب من حسابك.</div>
+    <div id="obErr" style="color:var(--red);font-size:13px;margin-top:8px"></div>
+    <button class="btn primary" id="obGo" style="width:100%;margin-top:12px">تحقق من المفتاح وابدأ</button>
+  </div>${S.sub ? `<button class="btn ghost" id="obBack" style="width:100%;margin-bottom:8px">رجوع</button>` : ""}
+  <button class="btn ghost" id="obOut" style="width:100%">تسجيل الخروج</button>`;
+  const upd = () => { const c = +$("#obCap").value || 0; $("#obSplit").innerHTML = c >= minCap ? splitBox(c) : ""; };
+  $("#obCap").oninput = upd; upd();
+  $("#obIp").onclick = () => copyText(pub.ip);
+  $("#obOut").onclick = () => fb.auth.signOut(fb.authObj);
+  $("#obBack") && ($("#obBack").onclick = () => { S.obEdit = false; S.obKey = ""; renderOnboard(); });
+  $("#obGo").onclick = async () => {
+    const name = $("#obName").value.trim(), bid = $("#obBid").value.trim(), k = $("#obKey").value.trim(), sec = $("#obSec").value.trim(), cap = +$("#obCap").value;
+    const err = m => $("#obErr").textContent = m;
+    if (name.length < 2) return err("اكتب اسمك");
+    if (!/^\d{5,15}$/.test(bid)) return err("معرّف Binance أرقام فقط (تجده في ملفك الشخصي في بايننس)");
+    if (!/^[A-Za-z0-9]{20,100}$/.test(k) || !/^[A-Za-z0-9]{20,100}$/.test(sec)) return err("الصق API Key و Secret Key كما هما");
+    if (!(cap >= minCap)) return err(`الحد الأدنى لرأس المال ${minCap}$`);
+    $("#obGo").innerHTML = `<span class="spinner"></span>`;
+    try {
+      const enc = await encKeys(k, sec), ref = fb.fs.doc(fb.db, "subscribers", S.user.uid);
+      const data = {name, binance_id: bid, capital: Math.round(cap * 100) / 100, enc_keys: enc, updated_at: fb.fs.serverTimestamp()};
+      if (S.sub) await fb.fs.updateDoc(ref, data);
+      else await fb.fs.setDoc(ref, {...data, status: "pending", email: S.user.email || "", created_at: fb.fs.serverTimestamp()});
+      S.obEdit = false; S.obKey = "";
+      if (S.sub) renderOnboard();
+    } catch (e) { err("تعذّر الإرسال: " + (e.code || e.message)); $("#obGo").textContent = "تحقق من المفتاح وابدأ"; }
+  };
+}
+const SUB_ST = {
+  pending: ["🆕 طلب جديد", "var(--gold2)"], approved: ["🟢 يعمل", "var(--green)"], paused: ["⏸ موقوف مؤقتاً", "var(--gold2)"],
+  rejected: ["✋ مرفوض", "var(--mute)"], removed: ["⛔ محذوف", "var(--mute)"]};
+function renderSubs() {
+  const el = $("#tab-subs"); if (!S.isOwner) { el.innerHTML = ""; return; }
+  const L = S.subs, reqs = L.filter(x => x.status === "pending"), act = L.filter(x => ["approved", "paused"].includes(x.status));
+  const rest = L.filter(x => !["pending", "approved", "paused"].includes(x.status));
+  const card = x => { let [lbl, col] = SUB_ST[x.status] || ["—", "var(--mute)"];
+    if (x.status === "approved" && !x.running) [lbl, col] = ["⏳ يبدأ…", "var(--gold2)"];
+    return `<div class="card sbc" data-sub="${esc(x.uid)}"><div class="rw"><b>${esc(x.name || "—")}</b><span style="font-size:12px;color:${col}">${lbl}</span></div>
+      <div class="rw" style="margin-top:4px"><small>رأس المال <span class="num">${money(+x.capital || 0)}</span></small><small class="num">${esc(x.binance_id || "")}</small></div>
+      ${x.run_msg && !x.running && x.status === "approved" ? `<div style="font-size:12px;color:var(--red);margin-top:4px">${esc(x.run_msg)}</div>` : ""}</div>`; };
+  const req = x => { const c = +x.capital || 0, a = c * TRADE_SHARE;
+    const ks = x.key_ok ? `<span style="font-size:12px;color:var(--green)">✅ المفتاح سليم</span>` : x.key_ok === false ? `<span style="font-size:12px;color:var(--red)">⚠️ المفتاح مرفوض</span>` : `<span style="font-size:12px;color:var(--mute)">🔍 يُفحص…</span>`;
+    return `<div class="card sbc new"><div class="rw"><b>🆕 ${esc(x.name || "—")} — طلب جديد</b>${ks}</div>
+      <div style="font-size:12.5px;color:var(--mute);margin:4px 0 8px">رأس المال <span class="num">${money(c)}</span> → تداول <span class="num">${money(a)}</span> / احتياط <span class="num">${money(c - a)}</span><br><span class="num">${esc(x.email || "")} • ${esc(x.binance_id || "")}</span></div>
+      <div style="display:flex;gap:8px"><button class="btn primary" style="flex:2;padding:7px" data-act="approved" data-u="${esc(x.uid)}" ${x.key_ok ? "" : "disabled"}>قبول وتشغيل</button>
+      <button class="btn ghost" style="flex:1;padding:7px" data-act="rejected" data-u="${esc(x.uid)}">رفض</button></div></div>`; };
+  el.innerHTML = `<div style="display:flex;gap:8px;margin-bottom:8px">
+    <div class="card" style="flex:1;text-align:center;padding:10px;margin:0"><div class="muted" style="font-size:11.5px">مشتركون نشطون</div><b class="num" style="font-size:20px;color:var(--green)">${act.length}</b></div>
+    <div class="card" style="flex:1;text-align:center;padding:10px;margin:0"><div class="muted" style="font-size:11.5px">طلبات جديدة</div><b class="num" style="font-size:20px;color:var(--gold2)">${reqs.length}</b></div></div>
+    ${reqs.map(req).join("")}${act.map(card).join("")}${rest.map(card).join("")}
+    ${L.length ? "" : `<div class="card muted" style="text-align:center">لا يوجد مشتركون بعد. يسجّل المشترك من شاشة الدخول بزر "إنشاء حساب مشترك جديد".</div>`}
+    <div class="muted" style="font-size:11.5px;margin-top:4px">اضغط على أي مشترك لإيقافه مؤقتاً أو استئنافه أو حذفه.</div>`;
+  el.querySelectorAll("[data-act]").forEach(b => b.onclick = e => { e.stopPropagation(); setSub(b.dataset.u, b.dataset.act); });
+  el.querySelectorAll("[data-sub]").forEach(c => c.onclick = () => subSheet(S.subs.find(x => x.uid === c.dataset.sub)));
+}
+async function setSub(uid, status) {
+  try { await fb.fs.updateDoc(fb.fs.doc(fb.db, "subscribers", uid), {status, status_at: fb.fs.serverTimestamp()});
+    toast({approved: "تمت الموافقة — يبدأ بوته خلال لحظات", rejected: "رُفض الطلب", paused: "أُوقف مؤقتاً: لا شراء جديد", removed: "حُذف المشترك وأُلغيت أوامره"}[status] || "تم", "ok"); }
+  catch (e) { toast("فشل: " + e.code, "bad"); }
+}
+function subSheet(x) {
+  if (!x || x.status === "pending") return;
+  const root = $("#modalRoot"), btn = (st, t, cls = "ghost") => `<button class="btn ${cls}" style="width:100%;margin-top:8px" data-st="${st}">${t}</button>`;
+  root.innerHTML = `<div class="modal-bg"><div class="modal"><h2>${esc(x.name || "—")}</h2>
+    <p class="muted" style="font-size:13px">${esc(x.email || "")}<br>رأس المال <span class="num">${money(+x.capital || 0)}</span> • Binance <span class="num">${esc(x.binance_id || "")}</span></p>
+    ${x.status === "approved" ? btn("paused", "⏸ إيقاف مؤقت (لا شراء جديد، البيع مستمر)") : ""}
+    ${["paused", "rejected", "removed"].includes(x.status) ? btn("approved", "▶ استئناف / تشغيل", "primary") : ""}
+    ${x.status !== "removed" ? btn("removed", "⛔ حذف (إلغاء كل أوامره وإيقاف بوته)") : ""}
+    <button class="btn ghost" id="mNo" style="width:100%;margin-top:8px">إغلاق</button></div></div>`;
+  const close = () => root.innerHTML = "";
+  $(".modal-bg").onclick = e => { if (e.target.classList.contains("modal-bg")) close(); };
+  $("#mNo").onclick = close;
+  root.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { close();
+    if (b.dataset.st === "removed") return modal({title: "حذف المشترك", danger: true, confirm: "حذف",
+      body: `سيُلغي البوت كل أوامر ${esc(x.name || "")} ثم يتوقف. أمواله وعملاته تبقى في حسابه.`, onOk: () => setSub(x.uid, "removed")});
+    setSub(x.uid, b.dataset.st); });
+}
+function capSheet(s) {
+  const st = s.settings || {}, px = s.price || 0;
+  const cap = (+st.ACTIVE_CAPITAL || 0) + (+st.RESERVE_CAPITAL || 0);
+  const qty = s.bot_qty != null ? s.bot_qty : (s.base_balance || 0);
+  const botCash = Math.max(0, cap + (s.realized || 0) + (s.unrealized || 0) - qty * px);
+  const avail = Math.max(0, Math.floor((s.quote_balance || 0) - botCash));
+  const root = $("#modalRoot");
+  root.innerHTML = `<div class="modal-bg"><div class="modal"><h2>➕ زيادة رأس المال</h2>
+    <div class="muted" style="font-size:12.5px;margin-bottom:10px">رأس مالك الحالي: <b class="num">${money(cap)}</b> — FDUSD متاح خارج البوت: <b class="num">${money(avail)}</b></div>
+    <input id="capIn" class="inp num" inputmode="decimal" style="width:100%;box-sizing:border-box;text-align:center;font-size:16px" placeholder="المبلغ">
+    <div style="display:flex;gap:6px;margin-top:8px">${[200, 500, 1000].map(v => `<button class="btn ghost" style="flex:1;padding:6px;font-size:12.5px" data-v="${v}">${v}</button>`).join("")}
+      <button class="btn ghost" style="flex:1;padding:6px;font-size:12.5px" data-v="${avail}">الكل</button></div>
+    <div id="capBox"></div>
+    <div class="muted" style="font-size:12px;line-height:1.8">يوزّع البوت المبلغ على قاعدتنا الرابحة (56% تداول / 44% احتياط). لا يُحتسب على المبلغ الجديد أي اشتراك، فقط على أرباحه.<br>💡 حوّل المبلغ إلى FDUSD في بايننس أولاً (التحويل التلقائي من USDT قادم قريباً).</div>
+    <div class="row" style="margin-top:12px;gap:8px"><button class="btn primary" style="flex:2" id="capOk">تأكيد الزيادة</button><button class="btn ghost" style="flex:1" id="mNo">إلغاء</button></div></div></div>`;
+  const close = () => root.innerHTML = "", inp = $("#capIn");
+  const upd = () => { const v = +inp.value || 0, a = v * TRADE_SHARE;
+    $("#capBox").innerHTML = v > 0 ? `<div class="obx"><div class="rw"><span>للتداول (56%)</span><b class="num">+${money(a)}</b></div>
+      <div class="rw"><span>للاحتياط (44%)</span><b class="num">+${money(v - a)}</b></div>
+      <div class="rw" style="border-top:1px solid var(--line);padding-top:4px"><span>رأس المال الجديد</span><b class="num" style="color:var(--gold2);font-size:17px">${money(cap + v)}</b></div>
+      ${v > avail ? `<div style="color:var(--red);font-size:12px">⚠️ أكثر من FDUSD المتاح خارج البوت</div>` : ""}</div>` : ""; };
+  inp.oninput = upd;
+  root.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { inp.value = b.dataset.v; upd(); });
+  $(".modal-bg").onclick = e => { if (e.target.classList.contains("modal-bg")) close(); };
+  $("#mNo").onclick = close;
+  $("#capOk").onclick = () => { const v = Math.floor(+inp.value || 0);
+    if (v < 10) return toast("اكتب مبلغاً صحيحاً", "bad");
+    if (v > avail) return toast("المبلغ أكبر من FDUSD المتاح خارج البوت", "bad");
+    const a = Math.round(v * TRADE_SHARE * 100) / 100;
+    S.draft = {...st, ACTIVE_CAPITAL: Math.round(((+st.ACTIVE_CAPITAL || 0) + a) * 100) / 100,
+               RESERVE_CAPITAL: Math.round(((+st.RESERVE_CAPITAL || 0) + v - a) * 100) / 100};
+    close(); saveSettings(); };
+}
+
+/* =====================================================================
    Firebase boot
    ===================================================================== */
 async function bootFirebase() {
@@ -1236,22 +1445,43 @@ async function bootFirebase() {
     import(`https://www.gstatic.com/firebasejs/${FB_V}/firebase-firestore.js`)]);
   const app = appM.initializeApp(CFG);
   fb = {app, auth: authM, authObj: authM.getAuth(app), fs, db: fs.getFirestore(app)};
-  let unsubs = [];
   authM.onAuthStateChanged(fb.authObj, user => {
     unsubs.forEach(u => u()); unsubs = [];
-    S.user = user;
+    S.user = user; S.botOn = false; S.status = null; S.sub = null; S.obKey = ""; S.obEdit = false;
+    S.isOwner = !!user && user.uid === OWNER_UID;
     $("#login").classList.toggle("hidden", !!user);
-    $("#app").classList.toggle("hidden", !user);
+    $("#app").classList.add("hidden"); $("#onboard").classList.add("hidden");
     if (!user) return;
-    renderAll();
-    unsubs.push(fs.onSnapshot(fs.doc(fb.db, "bots", BOT_ID, "live", "status"),
-      snap => snap.exists() && onStatus(snap.data()),
-      err => toast("لا صلاحية للقراءة: تحقق من قواعد Firestore", "bad")));
-    unsubs.push(fs.onSnapshot(fs.query(fs.collection(fb.db, "bots", BOT_ID, "events"), fs.orderBy("ts", "desc"), fs.limit(60)), snap => {
-      S.events = snap.docs.map(d => ({...d.data(), ms: toMs(d.data().ts)}));
-      if (S.tab === "alerts") renderAlerts(); else updateBadge();
-    }));
+    $("nav [data-tab=subs]").classList.toggle("hidden", !S.isOwner);
+    $("nav .in").classList.toggle("n5", S.isOwner);
+    if (S.isOwner) {  // المدير: بوته main + قائمة المشتركين
+      BOT_ID = "main"; startBot();
+      unsubs.push(fs.onSnapshot(fs.collection(fb.db, "subscribers"), snap => {
+        S.subs = snap.docs.map(d => ({uid: d.id, ...d.data()}));
+        const n = S.subs.filter(x => x.status === "pending" && x.key_ok).length, b = $("#subsBadge");
+        b.textContent = n; b.classList.toggle("hidden", !n);
+        if (S.tab === "subs") renderSubs();
+      }, err => toast("لا صلاحية لقائمة المشتركين: انشر قواعد Firestore الجديدة", "bad")));
+      return;
+    }
+    BOT_ID = user.uid;  // المشترك: بوته فقط
+    if (S.tab === "subs") openTab("dash");
+    unsubs.push(fs.onSnapshot(fs.doc(fb.db, "subscribers", user.uid), snap => {
+      S.sub = snap.exists() ? snap.data() : null;
+      const live = S.sub && ["approved", "paused"].includes(S.sub.status) && S.sub.running;
+      if (live) { $("#onboard").classList.add("hidden"); if (!S.botOn) startBot(); else $("#app").classList.remove("hidden"); }
+      else { $("#app").classList.add("hidden"); $("#onboard").classList.remove("hidden"); renderOnboard(); }
+    }, err => toast("تعذّر قراءة اشتراكك: " + err.code, "bad")));
   });
+  $("#signupBtn").onclick = async () => {
+    $("#loginErr").textContent = "";
+    const email = $("#email").value.trim(), pass = $("#pass").value;
+    if (!email || pass.length < 6) return $("#loginErr").textContent = "اكتب بريدك وكلمة مرور من 6 أحرف على الأقل، ثم اضغط إنشاء حساب";
+    $("#signupBtn").innerHTML = `<span class="spinner"></span>`;
+    try { await authM.createUserWithEmailAndPassword(fb.authObj, email, pass); }
+    catch (e) { $("#loginErr").textContent = e.code === "auth/email-already-in-use" ? "هذا البريد مسجّل — اضغط تسجيل الدخول" : "تعذّر إنشاء الحساب: " + e.code; }
+    $("#signupBtn").textContent = "إنشاء حساب مشترك جديد";
+  };
   $("#loginBtn").onclick = async () => {
     $("#loginErr").textContent = "";
     $("#loginBtn").innerHTML = `<span class="spinner"></span>`;
