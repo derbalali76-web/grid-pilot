@@ -2,8 +2,20 @@
   "appId": "com.derbal.gridpilot",
   "appName": "Grid Pilot",
   "webDir": "www",
-  "android": { "backgroundColor": "#0B0F17" },
+  "android": {
+    "backgroundColor": "#0B0F17"
+  },
   "plugins": {
-    "PushNotifications": { "presentationOptions": ["badge", "sound", "alert"] }
+    "PushNotifications": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    }
+  },
+  "server": {
+    "url": "https://grid-pilot-7c4ac.web.app",
+    "errorPath": "offline.html"
   }
 }
