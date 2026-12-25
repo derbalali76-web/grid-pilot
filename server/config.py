@@ -210,7 +210,7 @@ LOG_FILE = "bot.log"
 # ======================================================================
 # ملف مفتاح حساب الخدمة (Service Account) من Firebase — إن لم يوجد يعمل البوت محلياً فقط
 FIREBASE_CREDENTIALS = os.getenv("FIREBASE_CREDENTIALS", "firebase-key.json")
-BOT_ID = "main"                   # معرّف البوت في Firestore (يجب أن يطابق التطبيق)
+BOT_ID = os.getenv("BOT_ID", "main")  # معرّف البوت في Firestore (يجب أن يطابق التطبيق)
 STATUS_PUSH_INTERVAL_SEC = 15     # إرسال لوحة المتابعة للهاتف كل 15 ثانية (≈5800 كتابة/يوم)
 HISTORY_POINT_MINUTES = 15        # نقطة جديدة في منحنى الأرباح كل 15 دقيقة
 

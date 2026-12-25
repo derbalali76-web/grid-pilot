@@ -1,0 +1,20 @@
+[Unit]
+Description=Grid Pilot subscriber bot %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gridbot
+WorkingDirectory=/opt/gridbot/users/%i
+EnvironmentFile=/opt/gridbot/server/.env.shared
+EnvironmentFile=/opt/gridbot/users/%i/.env
+ExecStart=/opt/gridbot/venv/bin/python /opt/gridbot/server/bot.py
+Restart=always
+RestartSec=15
+KillSignal=SIGINT
+TimeoutStopSec=30
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,15 @@
+[Unit]
+Description=Grid Pilot subscribers manager
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/gridbot/server
+ExecStart=/opt/gridbot/venv/bin/python /opt/gridbot/server/manager.py
+Restart=always
+RestartSec=20
+
+[Install]
+WantedBy=multi-user.target

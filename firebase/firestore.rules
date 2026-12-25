@@ -1,21 +1,40 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // ضع هنا الـ UID الخاص بحسابك (Authentication → Users)
+    // المدير (علي): بوته "main" + لوحة المشتركين
     function isOwner() { return request.auth != null && request.auth.uid == "gSK9pjkc0AfnQzzmy8LH6NqwHj43"; }
+    // صاحب البوت: المدير لبوت main، والمشترك لبوته فقط (معرّف البوت = uid الخاص به)
+    function canBot(botId) {
+      return isOwner() || (request.auth != null && botId == request.auth.uid && botId != "main");
+    }
 
     match /bots/{botId} {
       // الحالة الحية: للقراءة فقط من الهاتف (البوت يكتب عبر Admin SDK)
-      match /live/{doc}     { allow read: if isOwner(); allow write: if false; }
-      match /events/{id}    { allow read: if isOwner(); allow write: if false; }
-      match /config/{doc}   { allow read: if isOwner(); allow write: if isOwner() && doc == "settings"; }
+      match /live/{doc}     { allow read: if canBot(botId); allow write: if false; }
+      match /events/{id}    { allow read: if canBot(botId); allow write: if false; }
+      match /config/{doc}   { allow read: if canBot(botId); allow write: if canBot(botId) && doc == "settings"; }
       match /commands/{id}  {
-        allow read: if isOwner();
-        allow create: if isOwner() && request.resource.data.status == "pending"
+        allow read: if canBot(botId);
+        allow create: if canBot(botId) && request.resource.data.status == "pending"
                       && request.resource.data.type is string;
         allow update, delete: if false;
       }
-      match /devices/{token} { allow read, write: if isOwner(); }
+      match /devices/{token} { allow read, write: if canBot(botId); }
+    }
+
+    // مفتاح الخادم العام وعنوان IP: يقرؤه أي مستخدم مسجّل ليشفّر مفاتيحه
+    match /public/{doc} { allow read: if request.auth != null; allow write: if false; }
+
+    // طلبات الاشتراك: المشترك يرى طلبه فقط؛ المدير يرى الجميع ويغيّر الحالة
+    match /subscribers/{uid} {
+      allow read: if isOwner() || (request.auth != null && request.auth.uid == uid);
+      allow create: if request.auth != null && request.auth.uid == uid && uid != "main"
+                    && request.resource.data.status == "pending";
+      // المشترك يعدّل بياناته فقط، ولا يغيّر الحالة ولا حقول الخادم
+      allow update: if isOwner() || (request.auth != null && request.auth.uid == uid
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(["name", "binance_id", "capital", "enc_keys", "profit_mode", "updated_at"]));
+      allow delete: if isOwner();
     }
     match /{document=**} { allow read, write: if false; }
   }

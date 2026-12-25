@@ -26,7 +26,8 @@ except Exception:
     pass
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-os.chdir(BASE_DIR)
+# نسخ المشتركين: نفس الكود، ومجلد عمل خاص بكل مشترك (الحالة، الإعدادات، السجل)
+os.chdir(os.getenv("GP_HOME") or BASE_DIR)
 
 logging.basicConfig(
     level=logging.INFO,

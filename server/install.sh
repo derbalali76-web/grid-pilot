@@ -41,9 +41,21 @@ chmod 600 $DEST/server/.env $DEST/server/firebase-key.json
 
 echo "==> [6/6] تشغيل البوت كخدمة دائمة..."
 cp $DEST/server/gridbot.service /etc/systemd/system/gridbot.service
+# المشتركون: نسخة بوت لكل مشترك (gridbot@uid) + مدير المشتركين
+cp $DEST/server/gridbot@.service /etc/systemd/system/gridbot@.service
+cp $DEST/server/gridbot-manager.service /etc/systemd/system/gridbot-manager.service
+mkdir -p $DEST/users $DEST/manager
+chown gridbot:gridbot $DEST/users
+chmod 700 $DEST/manager
+# إعدادات مشتركة لنسخ المشتركين (بدون مفاتيح بوت المدير)
+grep -v -E '^(BINANCE_API_|TELEGRAM_)' $DEST/server/.env > $DEST/server/.env.shared || true
+chown gridbot:gridbot $DEST/server/.env.shared; chmod 600 $DEST/server/.env.shared
 systemctl daemon-reload
-systemctl enable gridbot >/dev/null 2>&1
+systemctl enable gridbot gridbot-manager >/dev/null 2>&1
 systemctl restart gridbot
+systemctl restart gridbot-manager
+# تحديث الكود يصل لكل بوتات المشتركين
+for u in $(systemctl list-units --plain --no-legend 'gridbot@*' | awk '{print $1}'); do systemctl restart "$u"; done
 sleep 8
 systemctl --no-pager --lines=0 status gridbot | head -3
 echo
