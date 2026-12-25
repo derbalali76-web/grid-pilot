@@ -1463,10 +1463,10 @@ function capSheet(s) {
 
 /* ---------- الاشتراك والأرباح (المشترك) ---------- */
 const PMODES = {
+  COLLECT: ["💵", "اجمعها لي", "أرباحك تتجمع جانباً في حسابك ولا يتداول بها البوت. اسحبها متى شئت."],
+  GAP: ["🛡️", "سدّ الفجوة", "أرباحك المجمّعة تبقى جانباً ما دامت الشبكة تعمل. إن نفدت: تسد الفجوة بينها وبين الاحتياط، وإن نفد الاحتياط أيضاً: تفتح <b>دعماً ثانياً</b> تحته (طبقات ≥25$ حتى 25 طبقة، تتسع وتضيق). وحين تعود الشبكة يرجع المال لأرباحك."],
   AUTO: ["🤖", "تلقائي", "<b>56%</b> تكبّر صفقاتك، و<b>44%</b> تقوّي الاحتياط — النسبة الرابحة."],
-  CUSTOM: ["✏️", "أنا أحدد", "اختر كم من أرباحك يذهب لرأس مال التداول وكم للاحتياط:"],
-  GAP: ["🛡️", "سدّ الفجوة", "أرباحك تشتري في المنطقة الفارغة بين شبكتك والاحتياط، فلا يتوقف البوت إن نزل السعر هناك."],
-  COLLECT: ["💵", "اجمعها لي", "أرباحك تبقى جانباً في حسابك ولا يتداول بها البوت. اسحبها متى شئت."]};
+  CUSTOM: ["✏️", "أنا أحدد", "اختر كم من أرباحك يذهب لرأس مال التداول وكم للاحتياط:"]};
 const fmtDate = ms => new Date(ms).toLocaleDateString("ar-DZ", {day: "numeric", month: "long"});
 function billLine(x) {
   const b = x.bill || {}, bl = x.billing || {};
@@ -1509,10 +1509,10 @@ function bindSlider(root, id, onChange) {
   root.querySelectorAll(`[data-sp="${id}"]`).forEach(b => b.onclick = e => { e.stopPropagation(); el.value = b.dataset.v; upd(); });
 }
 function subProfitCard(s) {
-  const p = s.sub || {mode: S.isOwner ? "NONE" : "AUTO", held: 0, ready: 0, pending: 0};
-  const m = p.mode === "NONE" ? ["⚙️", "اختر"] : (PMODES[p.mode] || PMODES.AUTO);
+  const p = s.sub || {mode: "COLLECT", held: 0, ready: 0, pending: 0};
+  const m = PMODES[p.mode] || PMODES.COLLECT;
   const lbl = p.mode === "CUSTOM" ? `${m[0]} ${p.split}/${100 - p.split}` : `${m[0]} ${m[1]}`;
-  const first = S.isOwner ? `<div><span>⏳ بانتظار التوزيع</span><b class="num" style="color:var(--gold2)">${usd(p.mode === "NONE" ? ((s.fund || {}).amount || 0) : p.pending)}</b></div>`
+  const first = S.isOwner ? `<div><span>${p.mode === "GAP" ? "🛡️ في الدعم الآن" : "⏳ بانتظار التوزيع"}</span><b class="num" style="color:var(--gold2)">${usd(p.mode === "GAP" ? ((s.fund || {}).funded_amt || 0) : p.pending)}</b></div>`
     : `<div><span>🔒 محجوز للاشتراك</span><b class="num" style="color:#7aa7ff">${usd(p.held)}</b></div>`;
   return `<div class="card cmp" id="subProf" style="cursor:pointer">
     <div style="display:flex;justify-content:space-between;align-items:center"><b>💰 أرباحك</b><span style="font-size:12.5px;color:var(--gold2)">${lbl} ‹</span></div>
@@ -1520,21 +1520,21 @@ function subProfitCard(s) {
       <div><span>💵 جاهزة للسحب</span><b class="num" style="color:var(--green)">${usd(p.ready)}</b></div></div></div>`;
 }
 function profitSheet(s) {
-  const p = s.sub || {mode: "AUTO", held: 0, ready: 0, pending: 0, split: 56};
-  let mode = p.mode && p.mode !== "NONE" ? p.mode : "AUTO", split = p.split ?? 56;
+  const p = s.sub || {mode: "COLLECT", held: 0, ready: 0, pending: 0, split: 56};
+  let mode = PMODES[p.mode] ? p.mode : "COLLECT", split = p.split ?? 56;
   const fundNow = (s.fund || {}).amount || 0;
   const root = $("#modalRoot");
   const draw = () => {
     root.innerHTML = `<div class="modal-bg"><div class="modal" style="max-height:none"><h2 style="margin-bottom:10px">💰 ماذا تفعل بأرباحك؟</h2>
-      ${S.isOwner ? `<div class="obx"><div class="rw"><span>${p.mode === "NONE" ? "في الصندوق الآن (يوزَّع حسب اختيارك)" : "ربح بانتظار التوزيع"}</span><b class="num" style="color:var(--gold2)">$${nf(p.mode === "NONE" ? fundNow : p.pending)}</b></div>
-        <div class="rw"><span style="font-size:11.5px;color:var(--mute)">يوزّعه البوت تلقائياً كل 5 دقائق حين يتجاوز 1$</span></div></div>`
+      ${S.isOwner ? `<div class="obx"><div class="rw"><span>ربح بانتظار التوزيع</span><b class="num" style="color:var(--gold2)">$${nf(p.pending || 0)}</b></div>
+        <div class="rw"><span style="font-size:11.5px;color:var(--mute)">يوزّعه البوت تلقائياً كل 5 دقائق حسب اختيارك</span></div></div>`
       : `<div class="obx" style="border-color:rgba(122,167,255,.45);background:rgba(122,167,255,.07)">
         <div class="rw"><span>🔒 محجوز لاشتراكك</span><b class="num" style="font-size:18px;color:#7aa7ff">$${nf(p.held)}</b></div>
         <div class="rw"><span style="font-size:11.5px;color:var(--mute)">10% من كل ربح تُحجز لتدفع اشتراكك بسهولة</span>
         <button class="btn ghost" id="relHold" style="flex:none;width:auto;padding:3px 9px;font-size:11.5px" ${p.held > 0 ? "" : "disabled"}>إلغاء الحجز</button></div></div>`}
       <div style="font-size:13px;color:var(--mute);margin:10px 0 2px">اختر ما يفعله البوت ${S.isOwner ? "بأرباحك" : "بباقي الأرباح"}:</div>
       ${Object.entries(PMODES).map(([k, [ic, t, d]]) => `<div class="popt ${mode === k ? "on" : ""}" data-m="${k}"><span class="dot"></span>
-        <div style="flex:1"><div style="display:flex;justify-content:space-between;align-items:center"><b>${ic} ${t}</b>${k === "AUTO" ? `<span style="font-size:11px;background:rgba(240,185,11,.18);color:var(--gold2);padding:2px 8px;border-radius:8px">موصى به</span>` : ""}</div><p>${d}</p>${k === "CUSTOM" && mode === "CUSTOM" ? splitSlider("pmSplit", split) : ""}</div></div>`).join("")}
+        <div style="flex:1"><div style="display:flex;justify-content:space-between;align-items:center"><b>${ic} ${t}</b>${k === "COLLECT" ? `<span style="font-size:11px;background:rgba(240,185,11,.18);color:var(--gold2);padding:2px 8px;border-radius:8px">الافتراضي</span>` : ""}</div><p>${d}</p>${k === "CUSTOM" && mode === "CUSTOM" ? splitSlider("pmSplit", split) : ""}</div></div>`).join("")}
       <div class="obx"><div class="rw"><span>أرباح جاهزة للسحب</span><b class="num" style="color:var(--green)">$${nf(p.ready)}</b></div>
         ${p.ready > 0 ? `<div class="rw"><span style="font-size:11.5px;color:var(--mute)">بعد سحبها من بايننس اضغط:</span><button class="btn ghost" id="rdyReset" style="flex:none;width:auto;padding:3px 9px;font-size:11.5px">سحبتها ✓</button></div>` : ""}</div>
       <div class="muted" style="font-size:11.5px">يُطبَّق اختيارك على الأرباح القادمة، وتستطيع تغييره في أي وقت.</div>
