@@ -85,6 +85,9 @@ class Cloud:
         self.root.collection("config").document("applied").set(
             {"values": values, "ack": ack, "updated_at": firestore.SERVER_TIMESTAMP})
 
+    def set_settings_doc(self, values: dict):
+        self.root.collection("config").document("settings").set({**values, "version": int(time.time() * 1000)})
+
     def ensure_settings_doc(self, values: dict):
         ref = self.root.collection("config").document("settings")
         if not ref.get().exists:

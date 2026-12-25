@@ -19,6 +19,9 @@ jobs:
           SSHPASS: ${{ secrets.SERVER_PASSWORD }}
           BKEY: ${{ secrets.BINANCE_API_KEY }}
           BSEC: ${{ secrets.BINANCE_API_SECRET }}
+          PKEY: ${{ secrets.OWNER_PAY_KEY }}
+          PSEC: ${{ secrets.OWNER_PAY_SECRET }}
+          PBID: ${{ secrets.OWNER_BINANCE_ID }}
         run: |
           O="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20"
           sshpass -e ssh $O root@$HOST "rm -rf /root/src && mkdir -p /root/src"
@@ -30,4 +33,11 @@ jobs:
               "cd /opt/gridbot/server && grep -v '^BINANCE_API_' .env > .env.tmp && cat >> .env.tmp && cat .env.tmp > .env && rm -f .env.tmp && systemctl restart gridbot && echo 'Binance keys installed'"
           else
             echo "No Binance keys in GitHub secrets — server stays in simulation"
+          fi
+          # التحقق من دفعات المشتركين: مفتاح قراءة فقط لحساب المدير + معرّف Binance (من أسرار GitHub)
+          if [ -n "$PBID" ]; then
+            printf 'OWNER_PAY_KEY=%s\nOWNER_PAY_SECRET=%s\nOWNER_BINANCE_ID=%s\n' "$PKEY" "$PSEC" "$PBID" | sshpass -e ssh $O root@$HOST \
+              "umask 077 && cat > /opt/gridbot/manager/pay.env && systemctl restart gridbot-manager && echo 'Payment check key installed'"
+          else
+            echo "No OWNER_BINANCE_ID in GitHub secrets — subscribers will not see where to pay yet"
           fi

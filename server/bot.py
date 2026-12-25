@@ -171,6 +171,10 @@ class Supervisor:
         self._init_cloud()
         threading.Thread(target=self._cloud_worker, daemon=True).start()
         self.engine = self._make_engine()
+        self.sub, self.sub_at = None, 0.0
+        if C.BOT_ID != "main":   # نسخة مشترك: أرباح تلقائية + حجز الاشتراك
+            import subscriber
+            self.sub = subscriber.SubProfit(self.engine, self.settings, self._save_sub_settings)
         self.last_status = self.last_dash = 0.0
         self.summary_at, self.summary_cycles, self.summary_profit = time.time(), 0, 0.0
 
@@ -256,6 +260,11 @@ class Supervisor:
         eng.set_control(self.ctl["state"])
         return eng
 
+    def _save_sub_settings(self):
+        """تغيّر رأس مال الاحتياط من الأرباح: يُحفظ محلياً وفي مستند الإعدادات حتى لا يُستبدل عند إعادة التشغيل."""
+        self.settings.save()
+        self.cloud_call("set_settings_doc", dict(self.settings.values))
+
     def _save_ctl(self):
         with open(CONTROL_FILE, "w", encoding="utf-8") as fh:
             json.dump(self.ctl, fh)
@@ -317,6 +326,12 @@ class Supervisor:
                 os.remove(self.engine.state_file)
             self.engine = self._make_engine()
             return "أُعيد ضبط المحاكاة"
+        if typ in ("profit_mode", "release_hold", "hold_used", "ready_reset"):
+            if not self.sub:
+                raise ValueError("متاح لحسابات المشتركين فقط")
+            msg = self.sub.command(typ, p or {})
+            self.engine.save_state()
+            return msg
         if typ == "check_binance":
             return self.check_binance(p or {})
         if typ == "fund":
@@ -450,6 +465,8 @@ class Supervisor:
             return
         snap["settings_ack"] = self.settings_ack
         snap["settings"] = dict(self.settings.values)
+        if self.sub:
+            snap["sub"] = self.sub.snapshot()
         snap["allow_live_switch"] = bool(C.ALLOW_REMOTE_LIVE_SWITCH and C.API_KEY and C.API_SECRET)
         self.cloud_call("push_status", snap)
 
@@ -482,6 +499,9 @@ class Supervisor:
                     elif item[0] == "settings":
                         self.handle_settings(item[1])
                 self.engine.step()
+                if self.sub and time.time() - self.sub_at >= 300 and self.engine.control != E.STOPPED:
+                    self.sub_at = time.time()
+                    self.sub.tick()
                 self.engine.save_state()
                 self.push_status()
                 self.backup()

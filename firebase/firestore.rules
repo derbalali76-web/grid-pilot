@@ -33,7 +33,7 @@ service cloud.firestore {
       // المشترك يعدّل بياناته فقط، ولا يغيّر الحالة ولا حقول الخادم
       allow update: if isOwner() || (request.auth != null && request.auth.uid == uid
                     && request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(["name", "binance_id", "capital", "enc_keys", "profit_mode", "updated_at"]));
+                         .hasOnly(["name", "binance_id", "capital", "enc_keys", "profit_mode", "add_req", "updated_at"]));
       allow delete: if isOwner();
     }
     match /{document=**} { allow read, write: if false; }

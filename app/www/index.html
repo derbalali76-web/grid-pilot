@@ -288,6 +288,13 @@ nav{position:fixed;bottom:0;left:0;right:0;z-index:30;padding:8px 12px calc(10px
   background:rgba(11,15,23,.86);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line)}
 nav .in{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
 nav .in.n5{grid-template-columns:repeat(5,1fr)}
+nav .in.n3{grid-template-columns:repeat(3,1fr)}
+.popt{display:flex;gap:10px;align-items:flex-start;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px;margin:6px 0;cursor:pointer}
+.popt.on{border:2px solid var(--gold2);background:rgba(240,185,11,.08)}
+.popt .dot{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);flex:none;display:inline-flex;align-items:center;justify-content:center}
+.popt.on .dot{border-color:var(--gold2)}.popt.on .dot:after{content:'';width:9px;height:9px;border-radius:50%;background:var(--gold2)}
+.popt b{font-size:14.5px}.popt p{font-size:12.5px;color:var(--mute);line-height:1.7;margin:3px 0 0}
+.subban{border-color:rgba(255,92,110,.5)!important;background:rgba(255,92,110,.08)!important}
 #onboard{max-width:520px;margin:0 auto;padding:20px 14px 40px}
 #onboard label{display:block;font-size:12.5px;color:var(--mute);margin:10px 0 4px}
 #onboard .inp{margin:0;width:100%;box-sizing:border-box}
@@ -526,7 +533,7 @@ function walletCard(s) {
   const st = s.settings || {}, px = s.price || 0;
   const cap = (+st.ACTIVE_CAPITAL || 0) + (+st.RESERVE_CAPITAL || 0);
   const qty = s.bot_qty != null ? s.bot_qty : (s.base_balance || 0);
-  const un = s.unrealized || 0, pnl = (s.realized || 0) + un;
+  const un = s.unrealized || 0, pnl = (s.realized || 0) + un - (S.isOwner ? 0 : ((s.fund || {}).withdrawn || 0));
   const coinVal = qty * px, botVal = cap + pnl, botCash = Math.max(0, botVal - coinVal);
   const pct = botVal > 0 ? Math.min(100, coinVal / botVal * 100) : 0;
   const exSol = Math.max(0, (s.base_balance || 0) - qty), exCash = (s.quote_balance || 0) - botCash;
@@ -596,13 +603,15 @@ function renderDash() {
     <div><span>${I.coin}الصفقة</span><b class="num">${usd(s.order_value, 0)}</b></div>
   </div>
 
-  ${fundCard(s)}
+  ${S.isOwner ? fundCard(s) : subBanner() + subProfitCard(s)}
 
   ${walletCard(s)}
   ${s.last_error ? `<div class="muted" style="margin-top:8px;color:var(--red);font-size:12px">آخر خطأ: <span class="num">${esc(s.last_error)}</span></div>` : ""}`;
   updateCtl(ctl);
   el.querySelectorAll("[data-fund]").forEach(b => b.onclick = () => fundSheet(s, b.dataset.fund));
   $("#capAdd") && ($("#capAdd").onclick = e => { e.stopPropagation(); capSheet(s); });
+  $("#subProf") && ($("#subProf").onclick = () => profitSheet(s));
+  $("#subPay") && ($("#subPay").onclick = () => paySheet());
   $("#recenterBtn") && ($("#recenterBtn").onclick = () => {
     const net = (s.unrealized || 0);
     modal({title: "إعادة التمركز", danger: true, confirm: "بيع وإعادة التمركز",
@@ -1361,8 +1370,9 @@ function renderSubs() {
   const rest = L.filter(x => !["pending", "approved", "paused"].includes(x.status));
   const card = x => { let [lbl, col] = SUB_ST[x.status] || ["—", "var(--mute)"];
     if (x.status === "approved" && !x.running) [lbl, col] = ["⏳ يبدأ…", "var(--gold2)"];
+    const bl = billLine(x); if (bl.lbl) [lbl, col] = [bl.lbl, bl.col];
     return `<div class="card sbc" data-sub="${esc(x.uid)}"><div class="rw"><b>${esc(x.name || "—")}</b><span style="font-size:12px;color:${col}">${lbl}</span></div>
-      <div class="rw" style="margin-top:4px"><small>رأس المال <span class="num">${money(+x.capital || 0)}</span></small><small class="num">${esc(x.binance_id || "")}</small></div>
+      <div class="rw" style="margin-top:4px"><small>${bl.l1 || `رأس المال <span class="num">${money(+x.capital || 0)}</span>`}</small><small>${bl.l2 || `<span class="num">${esc(x.binance_id || "")}</span>`}</small></div>
       ${x.run_msg && !x.running && x.status === "approved" ? `<div style="font-size:12px;color:var(--red);margin-top:4px">${esc(x.run_msg)}</div>` : ""}</div>`; };
   const req = x => { const c = +x.capital || 0, a = c * TRADE_SHARE;
     const ks = x.key_ok ? `<span style="font-size:12px;color:var(--green)">✅ المفتاح سليم</span>` : x.key_ok === false ? `<span style="font-size:12px;color:var(--red)">⚠️ المفتاح مرفوض</span>` : `<span style="font-size:12px;color:var(--mute)">🔍 يُفحص…</span>`;
@@ -1370,9 +1380,14 @@ function renderSubs() {
       <div style="font-size:12.5px;color:var(--mute);margin:4px 0 8px">رأس المال <span class="num">${money(c)}</span> → تداول <span class="num">${money(a)}</span> / احتياط <span class="num">${money(c - a)}</span><br><span class="num">${esc(x.email || "")} • ${esc(x.binance_id || "")}</span></div>
       <div style="display:flex;gap:8px"><button class="btn primary" style="flex:2;padding:7px" data-act="approved" data-u="${esc(x.uid)}" ${x.key_ok ? "" : "disabled"}>قبول وتشغيل</button>
       <button class="btn ghost" style="flex:1;padding:7px" data-act="rejected" data-u="${esc(x.uid)}">رفض</button></div></div>`; };
+  const mon = new Date(); mon.setDate(1); mon.setHours(0, 0, 0, 0);
+  const got = L.reduce((t, x) => t + (x.payments || []).filter(p => p.at >= mon.getTime()).reduce((a, p) => a + p.amount, 0), 0);
+  const wait = L.reduce((t, x) => t + (x.bill?.status === "open" ? Math.max(0, x.bill.due - x.bill.paid) : 0), 0);
+  const mName = mon.toLocaleDateString("ar-DZ", {month: "long"});
   el.innerHTML = `<div style="display:flex;gap:8px;margin-bottom:8px">
-    <div class="card" style="flex:1;text-align:center;padding:10px;margin:0"><div class="muted" style="font-size:11.5px">مشتركون نشطون</div><b class="num" style="font-size:20px;color:var(--green)">${act.length}</b></div>
-    <div class="card" style="flex:1;text-align:center;padding:10px;margin:0"><div class="muted" style="font-size:11.5px">طلبات جديدة</div><b class="num" style="font-size:20px;color:var(--gold2)">${reqs.length}</b></div></div>
+    <div class="card" style="flex:1;text-align:center;padding:10px;margin:0"><div class="muted" style="font-size:11.5px">وصلك في ${mName}</div><b class="num" style="font-size:20px;color:var(--green)">$${nf(got)}</b></div>
+    <div class="card" style="flex:1;text-align:center;padding:10px;margin:0"><div class="muted" style="font-size:11.5px">بانتظار الدفع</div><b class="num" style="font-size:20px;color:var(--gold2)">$${nf(wait)}</b></div></div>
+    <div class="muted" style="font-size:12px;margin:-2px 0 8px;text-align:center">${act.length} مشترك نشط${reqs.length ? ` • ${reqs.length} طلب جديد` : ""}</div>
     ${reqs.map(req).join("")}${act.map(card).join("")}${rest.map(card).join("")}
     ${L.length ? "" : `<div class="card muted" style="text-align:center">لا يوجد مشتركون بعد. يسجّل المشترك من شاشة الدخول بزر "إنشاء حساب مشترك جديد".</div>`}
     <div class="muted" style="font-size:11.5px;margin-top:4px">اضغط على أي مشترك لإيقافه مؤقتاً أو استئنافه أو حذفه.</div>`;
@@ -1414,25 +1429,122 @@ function capSheet(s) {
     <div style="display:flex;gap:6px;margin-top:8px">${[200, 500, 1000].map(v => `<button class="btn ghost" style="flex:1;padding:6px;font-size:12.5px" data-v="${v}">${v}</button>`).join("")}
       <button class="btn ghost" style="flex:1;padding:6px;font-size:12.5px" data-v="${avail}">الكل</button></div>
     <div id="capBox"></div>
-    <div class="muted" style="font-size:12px;line-height:1.8">يوزّع البوت المبلغ على قاعدتنا الرابحة (56% تداول / 44% احتياط). لا يُحتسب على المبلغ الجديد أي اشتراك، فقط على أرباحه.<br>💡 حوّل المبلغ إلى FDUSD في بايننس أولاً (التحويل التلقائي من USDT قادم قريباً).</div>
+    <div class="muted" style="font-size:12px;line-height:1.8">إن لم يكفِ FDUSD، يحوّل البوت الباقي من USDT تلقائياً دون عمولة، ثم يوزع المبلغ على قاعدتنا الرابحة (56% تداول / 44% احتياط). لا يُحتسب على المبلغ الجديد أي اشتراك، فقط على أرباحه.</div>
     <div class="row" style="margin-top:12px;gap:8px"><button class="btn primary" style="flex:2" id="capOk">تأكيد الزيادة</button><button class="btn ghost" style="flex:1" id="mNo">إلغاء</button></div></div></div>`;
   const close = () => root.innerHTML = "", inp = $("#capIn");
   const upd = () => { const v = +inp.value || 0, a = v * TRADE_SHARE;
     $("#capBox").innerHTML = v > 0 ? `<div class="obx"><div class="rw"><span>للتداول (56%)</span><b class="num">+${money(a)}</b></div>
       <div class="rw"><span>للاحتياط (44%)</span><b class="num">+${money(v - a)}</b></div>
       <div class="rw" style="border-top:1px solid var(--line);padding-top:4px"><span>رأس المال الجديد</span><b class="num" style="color:var(--gold2);font-size:17px">${money(cap + v)}</b></div>
-      ${v > avail ? `<div style="color:var(--red);font-size:12px">⚠️ أكثر من FDUSD المتاح خارج البوت</div>` : ""}</div>` : ""; };
+      ${v > avail ? `<div style="font-size:12px;color:var(--gold2)">🔄 سيُحوَّل ${money(v - avail)} من USDT إلى FDUSD تلقائياً</div>` : ""}</div>` : ""; };
   inp.oninput = upd;
   root.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { inp.value = b.dataset.v; upd(); });
   $(".modal-bg").onclick = e => { if (e.target.classList.contains("modal-bg")) close(); };
   $("#mNo").onclick = close;
   $("#capOk").onclick = () => { const v = Math.floor(+inp.value || 0);
     if (v < 10) return toast("اكتب مبلغاً صحيحاً", "bad");
-    if (v > avail) return toast("المبلغ أكبر من FDUSD المتاح خارج البوت", "bad");
-    const a = Math.round(v * TRADE_SHARE * 100) / 100;
-    S.draft = {...st, ACTIVE_CAPITAL: Math.round(((+st.ACTIVE_CAPITAL || 0) + a) * 100) / 100,
-               RESERVE_CAPITAL: Math.round(((+st.RESERVE_CAPITAL || 0) + v - a) * 100) / 100};
-    close(); saveSettings(); };
+    close();
+    fb.fs.updateDoc(fb.fs.doc(fb.db, "subscribers", S.user.uid), {add_req: {id: Date.now(), amount: v, from_usdt: Math.max(0, v - avail)}, updated_at: fb.fs.serverTimestamp()})
+      .then(() => toast("أُرسل الطلب… يصلك تأكيد خلال دقائق"), e => toast("فشل الإرسال: " + e.code, "bad")); };
+}
+
+/* ---------- الاشتراك والأرباح (المشترك) ---------- */
+const PMODES = {
+  AUTO: ["🤖", "تلقائي", "البوت يوزّع أرباحك بنفسه: <b>56%</b> تكبّر صفقاتك، و<b>44%</b> تقوّي الاحتياط."],
+  GAP: ["🛡️", "سدّ الفجوة", "أرباحك تشتري في المنطقة الفارغة بين شبكتك والاحتياط، فلا يتوقف البوت إن نزل السعر هناك."],
+  COLLECT: ["💵", "اجمعها لي", "أرباحك تبقى جانباً في حسابك ولا يتداول بها البوت. اسحبها متى شئت."]};
+const fmtDate = ms => new Date(ms).toLocaleDateString("ar-DZ", {day: "numeric", month: "long"});
+function billLine(x) {
+  const b = x.bill || {}, bl = x.billing || {};
+  if (x.status === "paused" && x.pause_reason === "unpaid") return {lbl: "⛔ لم يدفع", col: "var(--red)", l1: `المطلوب ${nf(b.due)} — وصل ${nf(b.paid)}`, l2: `باقي ${nf(b.due - b.paid)}`};
+  if (b.status === "open") return {lbl: b.paid > 0 ? "⏳ دفع جزئياً" : "⏳ بانتظار الدفع", col: "var(--gold2)", l1: `المطلوب ${nf(b.due)} — وصل ${nf(b.paid)}`, l2: `حتى ${fmtDate(b.deadline)}`};
+  if (!x.running || !["approved", "paused"].includes(x.status)) return {};
+  if (bl.trial) return {lbl: "🎁 شهر مجاني", col: "#7aa7ff", l1: `رأس المال ${money(+x.capital || 0)}`, l2: `ينتهي ${fmtDate(bl.next_at)}`};
+  if (bl.carry > 0) return {lbl: "↪ مُرحّل", col: "var(--mute)", l1: `${nf(bl.carry)} أقل من 1$`, l2: `يُضاف في ${fmtDate(bl.next_at)}`};
+  if (b.status === "paid") return {lbl: "✅ مدفوع", col: "var(--green)", l1: `أرباحه ${nf(b.profit)} — دفع ${nf(b.paid)}`, l2: `حتى ${fmtDate(bl.next_at)}`};
+  return {};
+}
+function subNotices(prev, cur) {
+  if (!cur || !prev) return;
+  if (cur.add_msg && cur.add_msg !== prev.add_msg) toast(cur.add_msg, cur.add_msg.startsWith("✅") ? "ok" : "");
+  const b = cur.bill;
+  if (b?.status === "open" && b.id !== prev.bill?.id) setTimeout(paySheet, 600);
+  if (S.tab === "dash" && S.status) renderDash();
+}
+function subBanner() {
+  const d = S.sub || {}, b = d.bill;
+  if (d.status === "paused" && d.pause_reason === "unpaid")
+    return `<div class="card subban" style="padding:12px 14px"><b style="color:var(--red)">⛔ انتهى الاشتراك</b>
+      <div style="font-size:12.5px;margin:4px 0 8px;color:var(--mute)">البوت لا يفتح صفقات شراء جديدة، ويكمل بيع ما عنده بربح. لا يُمسّ أي مال.</div>
+      <button class="btn primary" id="subPay" style="width:100%;padding:8px">جدّد الآن — ${nf(b.due - b.paid)} USDT</button></div>`;
+  if (b?.status === "open")
+    return `<div class="card" id="subPay" style="padding:10px 14px;display:flex;justify-content:space-between;align-items:center;border-color:rgba(240,185,11,.5);cursor:pointer">
+      <span style="font-size:13.5px">🔔 تجديد الاشتراك: <b class="num" style="color:var(--gold2)">${nf(b.due - b.paid)} USDT</b></span><span style="font-size:12px;color:var(--gold2)">ادفع ‹</span></div>`;
+  return "";
+}
+function subProfitCard(s) {
+  const p = s.sub || {mode: "AUTO", held: 0, ready: 0}, m = PMODES[p.mode] || PMODES.AUTO;
+  return `<div class="card cmp" id="subProf" style="cursor:pointer">
+    <div style="display:flex;justify-content:space-between;align-items:center"><b>💰 أرباحك</b><span style="font-size:12.5px;color:var(--gold2)">${m[0]} ${m[1]} ‹</span></div>
+    <div class="grid3 tight" style="grid-template-columns:1fr 1fr;margin-top:8px">
+      <div><span>🔒 محجوز للاشتراك</span><b class="num" style="color:#7aa7ff">${usd(p.held)}</b></div>
+      <div><span>💵 جاهزة للسحب</span><b class="num" style="color:var(--green)">${usd(p.ready)}</b></div></div></div>`;
+}
+function profitSheet(s) {
+  const p = s.sub || {mode: "AUTO", held: 0, ready: 0};
+  let mode = p.mode || "AUTO";
+  const root = $("#modalRoot");
+  const draw = () => {
+    root.innerHTML = `<div class="modal-bg"><div class="modal" style="max-height:none"><h2 style="margin-bottom:10px">💰 ماذا تفعل بأرباحك؟</h2>
+      <div class="obx" style="border-color:rgba(122,167,255,.45);background:rgba(122,167,255,.07)">
+        <div class="rw"><span>🔒 محجوز لاشتراكك</span><b class="num" style="font-size:18px;color:#7aa7ff">$${nf(p.held)}</b></div>
+        <div class="rw"><span style="font-size:11.5px;color:var(--mute)">10% من كل ربح تُحجز لتدفع اشتراكك بسهولة</span>
+        <button class="btn ghost" id="relHold" style="flex:none;width:auto;padding:3px 9px;font-size:11.5px" ${p.held > 0 ? "" : "disabled"}>إلغاء الحجز</button></div></div>
+      <div style="font-size:13px;color:var(--mute);margin:10px 0 2px">اختر ما يفعله البوت بباقي الأرباح:</div>
+      ${Object.entries(PMODES).map(([k, [ic, t, d]]) => `<div class="popt ${mode === k ? "on" : ""}" data-m="${k}"><span class="dot"></span>
+        <div style="flex:1"><div style="display:flex;justify-content:space-between;align-items:center"><b>${ic} ${t}</b>${k === "AUTO" ? `<span style="font-size:11px;background:rgba(240,185,11,.18);color:var(--gold2);padding:2px 8px;border-radius:8px">موصى به</span>` : ""}</div><p>${d}</p></div></div>`).join("")}
+      <div class="obx"><div class="rw"><span>أرباح جاهزة للسحب</span><b class="num" style="color:var(--green)">$${nf(p.ready)}</b></div>
+        ${p.ready > 0 ? `<div class="rw"><span style="font-size:11.5px;color:var(--mute)">بعد سحبها من بايننس اضغط:</span><button class="btn ghost" id="rdyReset" style="flex:none;width:auto;padding:3px 9px;font-size:11.5px">سحبتها ✓</button></div>` : ""}</div>
+      <div class="muted" style="font-size:11.5px">يُطبَّق اختيارك على الأرباح القادمة، وتستطيع تغييره في أي وقت.</div>
+      <div class="row" style="margin-top:10px;gap:8px"><button class="btn primary" style="flex:2" id="pmSave">حفظ</button><button class="btn ghost" style="flex:1" id="mNo">إغلاق</button></div></div></div>`;
+    const close = () => root.innerHTML = "";
+    $(".modal-bg").onclick = e => { if (e.target.classList.contains("modal-bg")) close(); };
+    $("#mNo").onclick = close;
+    root.querySelectorAll("[data-m]").forEach(x => x.onclick = () => { mode = x.dataset.m; draw(); });
+    $("#pmSave").onclick = () => { close(); if (mode !== p.mode) sendCommand("profit_mode", {mode}); };
+    $("#relHold").onclick = () => { close(); modal({title: "إلغاء حجز الاشتراك", confirm: "إلغاء الحجز",
+      body: `سيعود <b class="num">$${nf(p.held)}</b> للتداول.<br>المستحق لاشتراكك في نهاية الشهر لا يتغير، وستدفعه من مال آخر.`, onOk: () => sendCommand("release_hold")}); };
+    $("#rdyReset") && ($("#rdyReset").onclick = () => { close(); sendCommand("ready_reset"); });
+  };
+  draw();
+}
+function openBinance() {
+  const web = "https://app.binance.com/en/my/wallet/account/payment/send";
+  try { window.open(web, "_system"); } catch (e) { location.href = web; }
+}
+async function paySheet() {
+  const d = S.sub || {}, b = d.bill; if (!b || b.status !== "open") return;
+  const pub = await loadPub().catch(() => null) || {};
+  const left = Math.max(0, b.due - b.paid), fee10 = b.profit * 0.10, carry = b.fee - fee10, held = S.status?.sub?.held || 0;
+  const row = (l, v, c = "") => `<div class="rw"><span>${l}</span><b class="num" ${c ? `style="color:${c}"` : ""}>${v}</b></div>`;
+  const root = $("#modalRoot");
+  root.innerHTML = `<div class="modal-bg"><div class="modal" style="max-height:none"><h2 style="margin-bottom:4px">🔔 حان وقت التجديد</h2>
+    <div class="muted" style="font-size:12.5px;margin-bottom:8px">مهلة الدفع حتى ${fmtDate(b.deadline)}</div>
+    <div class="obx">${row("أرباحك المحققة هذا الشهر", "$" + nf(b.profit), "var(--green)")}${row("10% من الأرباح", nf(fee10))}
+      ${carry > 0.005 ? row("مُرحّل من الشهر السابق", "+" + nf(carry)) : ""}${b.credit_in > 0 ? row("رصيدك السابق", "−" + nf(b.credit_in), "var(--green)") : ""}
+      ${b.paid > 0 ? row("دفعت حتى الآن", "−" + nf(b.paid), "var(--green)") : ""}
+      <div class="rw" style="border-top:1px solid var(--line);padding-top:4px"><span style="font-size:14px">المتبقي</span><b class="num" style="font-size:22px;color:var(--gold2)">${nf(left)} USDT</b></div></div>
+    ${held > 0 ? `<div style="font-size:12.5px;color:#7aa7ff;margin-bottom:6px">🔒 لديك $${nf(held)} محجوزة في حسابك (FDUSD) — يمكنك الدفع بها مباشرة.</div>` : ""}
+    <div class="obx"><div class="rw"><span>المبلغ: <b class="num">${nf(left)}</b></span><button class="btn ghost" id="cpAmt" style="flex:none;width:auto;padding:4px 10px;font-size:12px">نسخ</button></div></div>
+    <div class="obx"><div class="rw"><span>إلى معرّف Binance: <b class="num">${esc(pub.pay_id || "—")}</b></span><button class="btn ghost" id="cpId" style="flex:none;width:auto;padding:4px 10px;font-size:12px">نسخ</button></div></div>
+    <div class="muted" style="font-size:12px;line-height:1.8">في بايننس: Pay ← إرسال ← الصق المعرّف والمبلغ (USDT أو FDUSD). ادفع من حسابك المسجّل (<span class="num">${esc(d.binance_id || "")}</span>) ويتجدد اشتراكك تلقائياً خلال دقائق. إن دفعت أكثر، تُحفظ الزيادة رصيداً لك.</div>
+    <div class="row" style="margin-top:12px;gap:8px"><button class="btn primary" style="flex:2" id="opBn">افتح بايننس للدفع</button><button class="btn ghost" style="flex:1" id="mNo">لاحقاً</button></div></div></div>`;
+  const close = () => root.innerHTML = "";
+  $(".modal-bg").onclick = e => { if (e.target.classList.contains("modal-bg")) close(); };
+  $("#mNo").onclick = close;
+  $("#cpAmt").onclick = () => copyText(nf(left).replace(/,/g, ""));
+  $("#cpId").onclick = () => copyText(pub.pay_id || "");
+  $("#opBn").onclick = () => { copyText(pub.pay_id || ""); openBinance(); };
 }
 
 /* =====================================================================
@@ -1453,7 +1565,9 @@ async function bootFirebase() {
     $("#app").classList.add("hidden"); $("#onboard").classList.add("hidden");
     if (!user) return;
     $("nav [data-tab=subs]").classList.toggle("hidden", !S.isOwner);
+    $("nav [data-tab=set]").classList.toggle("hidden", !S.isOwner);   // المشترك يعمل بقاعدتنا دون تعديل
     $("nav .in").classList.toggle("n5", S.isOwner);
+    $("nav .in").classList.toggle("n3", !S.isOwner);
     if (S.isOwner) {  // المدير: بوته main + قائمة المشتركين
       BOT_ID = "main"; startBot();
       unsubs.push(fs.onSnapshot(fs.collection(fb.db, "subscribers"), snap => {
@@ -1465,9 +1579,12 @@ async function bootFirebase() {
       return;
     }
     BOT_ID = user.uid;  // المشترك: بوته فقط
-    if (S.tab === "subs") openTab("dash");
+    if (S.tab === "subs" || S.tab === "set") openTab("dash");
+    loadPub().catch(() => {});
     unsubs.push(fs.onSnapshot(fs.doc(fb.db, "subscribers", user.uid), snap => {
+      const prev = S.sub;
       S.sub = snap.exists() ? snap.data() : null;
+      subNotices(prev, S.sub);
       const live = S.sub && ["approved", "paused"].includes(S.sub.status) && S.sub.running;
       if (live) { $("#onboard").classList.add("hidden"); if (!S.botOn) startBot(); else $("#app").classList.remove("hidden"); }
       else { $("#app").classList.add("hidden"); $("#onboard").classList.remove("hidden"); renderOnboard(); }
