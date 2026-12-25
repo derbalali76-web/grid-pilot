@@ -7,8 +7,11 @@ subscriber.py — توزيع الأرباح التلقائي (المدير وا�
   • 90% حسب اختياره:
       AUTO    → 56% تكبّر الصفقات، 44% تُضاف لرأس مال الاحتياط
       CUSTOM  → نفس الفكرة بنسبة يحددها المستخدم (split% للتداول والباقي للاحتياط)
-      GAP     → طبقات دعم تسد الفجوة بين الشبكة والاحتياط (إن لم توجد فجوة: AUTO)
-      COLLECT → تخرج من مال البوت وتبقى في حسابه جاهزة للسحب
+      COLLECT → (الافتراضي) تخرج من مال البوت وتبقى في حسابه جاهزة للسحب
+      GAP     → الأرباح المجمّعة والجديدة تُستعمل حسب حالة السوق:
+                  الأساسية تعمل        → تبقى مجمّعة (وتُسترجع طبقات الدعم إن وُجدت)
+                  الأساسية نفدت والاحتياط لم يبدأ → طبقات تسد الفجوة بينهما
+                  نفد الاثنان           → دعم ثانٍ تحت الاحتياط بالمتاح (طبقات ≥25$، حتى 10 ثم حتى 25)
 """
 import json
 import logging
@@ -24,15 +27,17 @@ MIN_APPLY = D("1")          # لا نوزع أقل من 1$ (يتجمع)
 
 
 class SubProfit:
-    def __init__(self, engine, settings, save_settings_cb, hold=HOLD):
+    def __init__(self, engine, settings, save_settings_cb, hold=HOLD, path=FILE):
         self.e, self.s, self.save_settings, self.hold = engine, settings, save_settings_cb, D(str(hold))
-        self.mode, self.held, self.ready, self.pending, self.mark = "AUTO", D(0), D(0), D(0), None
-        self.split = TRADE_SHARE
+        self.mode, self.held, self.ready, self.pending, self.mark = "COLLECT", D(0), D(0), D(0), None
+        self.split, self.path, self.last_respace = TRADE_SHARE, path, 0.0
         self.held_paid = D(0)
-        if os.path.exists(FILE):
-            with open(FILE, encoding="utf-8") as fh:
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as fh:
                 d = json.load(fh)
             self.mode = d.get("mode", self.mode)
+            if self.mode == "NONE":
+                self.mode = "COLLECT"
             self.split = D(d.get("split", str(TRADE_SHARE)))
             self.held, self.ready = D(d.get("held", "0")), D(d.get("ready", "0"))
             self.pending, self.held_paid = D(d.get("pending", "0")), D(d.get("held_paid", "0"))
@@ -41,10 +46,10 @@ class SubProfit:
     def save(self):
         d = {"mode": self.mode, "split": str(self.split), "held": str(self.held), "ready": str(self.ready), "pending": str(self.pending),
              "held_paid": str(self.held_paid), "mark": str(self.mark) if self.mark is not None else None}
-        tmp = FILE + ".tmp"
+        tmp = self.path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(d, fh)
-        os.replace(tmp, FILE)
+        os.replace(tmp, self.path)
 
     # ---------------- إخراج مال من البوت (يبقى في حساب المشترك) ----------------
     def _take_out(self, amt):
@@ -63,18 +68,7 @@ class SubProfit:
         if self.mode == "COLLECT":
             self.ready += self._take_out(amt)
             return D(0)
-        if self.mode == "GAP":
-            grid_active, reserve_active = e.fund_state()
-            if not grid_active and reserve_active and e.fund > 0:
-                try:
-                    pct = min(D(100), amt / e.fund * D(100))
-                    before = e.fund
-                    msg = e.fund_action("RESERVE", pct)
-                    log.info("Sub GAP: %s", msg)
-                    return max(D(0), amt - (before - e.fund))
-                except Exception as ex:
-                    log.info("Sub GAP fallback to AUTO: %s", ex)
-        # AUTO / CUSTOM (أو GAP بلا فجوة)
+        # AUTO / CUSTOM
         grid_active, _ = e.fund_state()
         share = self.split if self.mode == "CUSTOM" else TRADE_SHARE
         size = (amt * share).quantize(D("0.01"))
@@ -89,20 +83,58 @@ class SubProfit:
         # الاحتياط: يُرفع رأس مال الاحتياط ويُحتسب كخارج من الصندوق حتى لا يُعدّ مرتين
         if res > 0:
             res = self._take_out(res)
-            self.s.values["RESERVE_CAPITAL"] = float(D(str(self.s.values["RESERVE_CAPITAL"])) + res)
+            vals = getattr(self.s, "values", None)
+            if isinstance(vals, dict):
+                vals["RESERVE_CAPITAL"] = float(D(str(vals["RESERVE_CAPITAL"])) + res)
+            else:
+                setattr(self.s, "RESERVE_CAPITAL", float(D(str(self.s.RESERVE_CAPITAL)) + res))
             self.save_settings()
         return left
 
-    # ---------------- كل دقائق ----------------
-    def tick(self):
+    # ---------------- سدّ الفجوة / الدعم الثاني ----------------
+    def _gap_tick(self, now):
         e = self.e
-        if self.mode == "NONE":
+        phase = e.support_phase()
+        if phase == "MAIN":
+            if any(t.funded and t.kind == "BOTTOM" and not t.recall for t in e.trades):
+                back = e.recall_support()
+                log.info("Main grid back: support recalled (%.2f$ back)", back)
+            amt = max(D(0), e.fund)     # الأرباح + مال الدعم المسترجع → الأرباح المجمّعة
+            if amt > 0:
+                self.ready += self._take_out(amt)
+            self.pending = D(0)
             return
+        if self.ready > 0:              # الأساسية نفدت: الأرباح المجمّعة تعود للعمل
+            e.fund += self.ready
+            e.fund_withdrawn -= self.ready
+            self.ready = D(0)
+        self.pending = D(0)
+        if e.fund >= e.SUP2_MIN and not e.crash_hold():
+            if phase == "GAP":
+                gap_layers = [t for t in e.trades if t.funded and t.kind == "BOTTOM" and not t.sup2 and not t.recall]
+                if not gap_layers:
+                    try:
+                        log.info("GAP: %s", e.fund_action("RESERVE", 100))
+                    except Exception as ex:
+                        log.info("GAP skipped: %s", ex)
+            elif phase == "SUP2":
+                e.sup2_add(e.fund)
+        if now - self.last_respace >= 600:
+            self.last_respace = now
+            e.sup2_respace()
+
+    # ---------------- كل دقائق ----------------
+    def tick(self, now=None):
+        import time as _t
+        now = now if now is not None else _t.time()
+        e = self.e
         real = D(e.realized)
         if self.mark is None:          # أول تشغيل: ما في الصندوق الآن يوزَّع حسب الاختيار، ثم نعدّ الأرباح الجديدة
             self.mark = real
             self.pending += max(D(0), e.fund)
-            if self.pending >= MIN_APPLY:
+            if self.mode == "GAP":
+                self._gap_tick(now)
+            elif self.pending >= MIN_APPLY:
                 self.pending = self._apply(self.pending)
             self.save()
             return
@@ -114,7 +146,9 @@ class SubProfit:
             if self.hold > 0:
                 self.held += self._take_out((new * self.hold).quantize(D("0.0001")))
             self.pending += new * (1 - self.hold)
-        if self.pending >= MIN_APPLY:
+        if self.mode == "GAP":
+            self._gap_tick(now)
+        elif self.pending >= MIN_APPLY:
             self.pending = self._apply(self.pending)
         self.save()
 
@@ -124,6 +158,8 @@ class SubProfit:
             m = str(p.get("mode", "")).upper()
             if m not in MODES:
                 raise ValueError("اختيار غير معروف")
+            if self.mode == "GAP" and m != "GAP":
+                self.e.recall_support()
             self.mode = m
             if m == "CUSTOM":
                 self.split = max(D(0), min(D(1), D(str(p.get("split", 56))) / D(100)))
@@ -131,7 +167,7 @@ class SubProfit:
             pct = int(self.split * 100)
             return {"AUTO": "تلقائي: 56% تكبير الصفقات و44% للاحتياط",
                     "CUSTOM": f"أنت تحدد: {pct}% لرأس المال و{100 - pct}% للاحتياط",
-                    "GAP": "سدّ الفجوة بين الشبكة والاحتياط", "COLLECT": "تُجمع أرباحك جانباً للسحب"}[m]
+                    "GAP": "سدّ الفجوة: تُستعمل الأرباح المجمّعة حين تنفد الشبكة", "COLLECT": "تُجمع أرباحك جانباً للسحب"}[m]
         if typ == "release_hold":
             amt = self.held
             if amt <= 0:

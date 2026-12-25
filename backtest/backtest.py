@@ -182,6 +182,11 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
     ex = E.PaperExchange(S.SYMBOL, paper, feed, None, None)
     eng = E.Engine(S.SYMBOL, True, S, lambda *a, **k: None, exchange=ex, state_dir=tmp)
     eng.paper = paper
+    sp, sp_at = None, 0.0
+    if getattr(S, "BT_PROFIT_MODE", ""):   # توزيع الأرباح كما في البوت الحي (COLLECT / GAP / AUTO / CUSTOM)
+        import subscriber
+        sp = subscriber.SubProfit(eng, S, lambda: None, hold=0, path=os.path.join(tmp, "sub.json"))
+        sp.mode = str(S.BT_PROFIT_MODE).upper()
 
     series = []          # [ts, equity, realized+pool, stuck_count, base_ratio]
     first_price = None
@@ -206,6 +211,9 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
             clock.now = ts + 15 * (i + 1)
             feed.price = p
             eng.step()
+        if sp and ts - sp_at >= 300:
+            sp_at = ts
+            sp.tick(now=ts)
         n += 1
         minutes += 1
         stuck_now = sum(1 for t in eng.trades if t.stuck)
@@ -256,6 +264,8 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
             "sg_coin_gain": round(float(E.D(eng.sg.get("coin_gain", "0"))), 3), "sg_rebal": eng.sg.get("rebal_count", 0),
             "sg_rebal_spent": round(float(E.D(eng.sg.get("rebal_spent", "0"))), 2)} if eng.sg.get("slots") else {}),
         "hunt_cycles": eng.hunt_cycles,
+        **({"profit_mode": sp.mode, "ready": round(float(sp.ready), 2),
+            "sup2_layers": sum(1 for t in eng.trades if t.sup2)} if sp else {}),
         "stop_exits": eng.stop_exits, "stop_loss_total": round(float(eng.stop_loss_total), 2),
         "final_coin_pct": round(float(base) * last_price / eq * 100, 1) if eq else 0,
         "runtime_sec": round(_real_time.time() - t0),

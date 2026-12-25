@@ -1164,5 +1164,35 @@
    "FILL_DOUBLE": 0.2,
    "FILL_GAP_MAX": 2.0
   }
+ },
+ "PM_COL": {
+  "title": "اجمعها لي (الافتراضي الجديد)",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT"
+  }
+ },
+ "PM_GAP": {
+  "title": "سدّ الفجوة + دعم ثانٍ",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "GAP"
+  }
+ },
+ "PM_AUTO": {
+  "title": "تلقائي 56/44",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "AUTO"
+  }
  }
 }

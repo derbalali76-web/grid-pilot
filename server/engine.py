@@ -412,6 +412,7 @@ class Trade:
     funded: bool = False          # طبقة مموّلة من صندوق الأرباح (يعود مالها للصندوق إن أُلغيت قبل الشراء)
     bridge: bool = False          # طبقة "جسر" من الاحتياط تسد الفجوة بين نهاية الشبكة وفتح الاحتياط
     recall: bool = False          # طبقة صندوق طُلب استرجاعها: تكمل بيعها ثم يعود مالها للصندوق
+    sup2: bool = False            # طبقة "دعم ثانٍ" تحت الاحتياط (من الأرباح، تتسع وتضيق كالشبكة الأساسية)
     opened_at: float = 0.0
 
     def to_dict(self):
@@ -1984,6 +1985,104 @@ class Engine:
             name = "احتياط 2" if action == "RESERVE2" else "الاحتياط"
             return f"{name}: فُتحت {n} طبقات × {ov:.2f}$ بفارق {float(step * 100):.1f}%"
         raise ValueError("إجراء غير معروف")
+
+    # ---------------- سدّ الفجوة والدعم الثاني (من الأرباح) ----------------
+    SUP2_MIN = D("25")      # أقل قيمة لطبقة الدعم الثاني
+    SUP2_FIRST = 10         # أول فتح: حتى 10 طبقات
+    SUP2_MAX = 25           # الحد الأقصى للطبقات
+
+    def support_phase(self):
+        """MAIN: الشبكة الأساسية تعمل • GAP: نفدت والاحتياط لم يبدأ • WAIT: الاحتياط يعمل • SUP2: نفد الاثنان."""
+        main = [t for t in self.trades if t.kind == "GRID" and not t.fragment]
+        if not main or any(t.qty <= 0 for t in main):
+            return "MAIN"
+        res = [t for t in self.trades if t.kind == "BOTTOM" and not t.funded and not t.winding and not t.fragment]
+        if not res or not any(t.qty > 0 for t in res):
+            return "GAP"
+        if any(t.qty <= 0 for t in res):
+            return "WAIT"
+        return "SUP2"
+
+    def sup2_layers(self):
+        return [t for t in self.trades if t.sup2 and not t.recall and not t.fragment]
+
+    def _sup2_gap(self, k, fill):
+        base = self.step_pct("GRID") * (D(getattr(self.s, "GRID_TIER_GROWTH", 1) or 1) ** max(0, k - 1))
+        start = D(str(getattr(self.s, "FILL_START", 0.15)))
+        dbl = D(str(getattr(self.s, "FILL_DOUBLE", 0.20)))
+        if fill <= start or dbl <= 0:
+            return base
+        m = min(D(2) ** ((fill - start) / dbl), D(str(getattr(self.s, "FILL_MAX_MULT", 10))))
+        return max(base, min(base * m, D(str(getattr(self.s, "FILL_GAP_MAX", 1.2))) / HUNDRED))
+
+    def _sup2_anchor(self):
+        res = [t.buy_price for t in self.trades if t.kind == "BOTTOM" and not t.funded and t.buy_price > 0]
+        return min([self.bid] + res)
+
+    def sup2_add(self, amount):
+        """يفتح/يوسّع الدعم الثاني تحت الاحتياط بالمبلغ المتاح: طبقات ≥25$، أول فتح حتى 10، ثم حتى 25."""
+        amount = min(D(amount), self.fund)
+        layers = self.sup2_layers()
+        room = self.SUP2_MAX - len(layers)
+        n = int(amount / self.SUP2_MIN)
+        n = min(n, room, self.SUP2_FIRST if not layers else room)
+        if n <= 0:
+            return ZERO
+        ov = (amount / D(n)).quantize(D("0.01"), rounding=ROUND_DOWN)
+        anchor = min([self._sup2_anchor()] + [t.buy_price for t in layers])
+        total = len(layers) + n
+        fill = D(sum(1 for t in layers if t.qty > 0)) / D(total)
+        px = anchor
+        for i in range(n):
+            px = floor_step(px * (ONE - self._sup2_gap(len(layers) + i + 1, fill)), self.f.tick)
+            self.place_buy(self.new_trade("BOTTOM", px, ov, funded=True, sup2=True))
+        used = ov * D(n)
+        self.fund -= used
+        self.notify("info", "الدعم الثاني", f"{n} طبقات × {ov:.2f}$ تحت الاحتياط (المجموع {total})", True)
+        return used
+
+    def sup2_respace(self):
+        """أوامر الدعم الثاني غير المنفذة تتسع وتضيق مع السوق وامتلاء الدعم، كالشبكة الأساسية."""
+        layers = sorted(self.sup2_layers(), key=lambda t: t.buy_price, reverse=True)
+        if not layers or not self.can_buy():
+            return
+        filled = [t for t in layers if t.qty > 0]
+        fill = D(len(filled)) / D(len(layers))
+        level = min([self._sup2_anchor()] + [t.buy_price for t in filled])
+        k = len(filled)
+        for t in [x for x in layers if x.qty <= 0 and x.status in (BUY_OPEN, BUY_PENDING)]:
+            k += 1
+            gap = self._sup2_gap(k, fill)
+            level = level * (ONE - gap)
+            new_price = floor_step(level, self.f.tick)
+            if abs(new_price - t.buy_price) <= max(self.f.tick * 2, new_price * gap / 2):
+                continue
+            if t.status == BUY_OPEN and self._cancel(t) == "FILLED":
+                continue
+            if t in self.trades:
+                t.buy_price = new_price
+                self.place_buy(t)
+
+    def recall_support(self):
+        """الشبكة الأساسية عادت للعمل: طبقات سد الفجوة والدعم الثاني تُسترجع (الشراء يُلغى، والممتلئ يبيع ثم يعود ماله)."""
+        back = ZERO
+        for t in [x for x in self.trades if x.funded and x.kind == "BOTTOM" and not x.recall]:
+            if t.qty <= 0 and t.status in (BUY_OPEN, BUY_PENDING):
+                frags = len([x for x in self.trades if x.fragment])
+                if t.status == BUY_OPEN and self._cancel(t) == "FILLED":
+                    t.recall = True
+                    continue
+                if t in self.trades:
+                    part = ZERO
+                    if len([x for x in self.trades if x.fragment]) > frags:
+                        part = max((x.cost for x in self.trades if x.fragment), default=ZERO)
+                    refund = max(ZERO, t.order_value - part)
+                    self.fund += refund
+                    back += refund
+                    self.trades.remove(t)
+            else:
+                t.recall = True
+        return back
 
     # ---------------- الاستثمار التراكمي ----------------
     def compound(self):
