@@ -187,6 +187,7 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
         import subscriber
         sp = subscriber.SubProfit(eng, S, lambda: None, hold=0, path=os.path.join(tmp, "sub.json"))
         sp.mode = str(S.BT_PROFIT_MODE).upper()
+    phases, sup2_max, gap_opens = {}, 0, 0
 
     series = []          # [ts, equity, realized+pool, stuck_count, base_ratio]
     first_price = None
@@ -213,7 +214,10 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
             eng.step()
         if sp and ts - sp_at >= 300:
             sp_at = ts
+            ph = eng.support_phase()
+            phases[ph] = phases.get(ph, 0) + 1
             sp.tick(now=ts)
+            sup2_max = max(sup2_max, len(eng.sup2_layers()))
         n += 1
         minutes += 1
         stuck_now = sum(1 for t in eng.trades if t.stuck)
@@ -265,7 +269,8 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
             "sg_rebal_spent": round(float(E.D(eng.sg.get("rebal_spent", "0"))), 2)} if eng.sg.get("slots") else {}),
         "hunt_cycles": eng.hunt_cycles,
         **({"profit_mode": sp.mode, "ready": round(float(sp.ready), 2),
-            "sup2_layers": sum(1 for t in eng.trades if t.sup2)} if sp else {}),
+            "sup2_layers": sum(1 for t in eng.trades if t.sup2), "sup2_max": sup2_max,
+            "phase_hours": {k: round(v * 5 / 60) for k, v in phases.items()}} if sp else {}),
         "stop_exits": eng.stop_exits, "stop_loss_total": round(float(eng.stop_loss_total), 2),
         "final_coin_pct": round(float(base) * last_price / eq * 100, 1) if eq else 0,
         "runtime_sec": round(_real_time.time() - t0),
