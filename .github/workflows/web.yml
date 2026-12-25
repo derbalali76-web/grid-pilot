@@ -1,0 +1,29 @@
+name: Deploy web app (live updates)
+
+# كل تعديل في واجهة التطبيق يُنشر على Firebase Hosting، والتطبيق المثبت يحمّله تلقائياً
+# (المشتركون يحصلون على التحديث دون تثبيت APK جديد)
+on:
+  push:
+    branches: [main]
+    paths: ["app/www/**", "firebase.json", ".github/workflows/web.yml"]
+  workflow_dispatch:
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Inject Firebase web config
+        env:
+          FIREBASE_CONFIG_JS: ${{ secrets.FIREBASE_CONFIG_JS }}
+        run: |
+          if [ -n "$FIREBASE_CONFIG_JS" ]; then printf '%s\n' "$FIREBASE_CONFIG_JS" > app/www/firebase-config.js; fi
+      - name: Deploy hosting
+        env:
+          KEY: ${{ secrets.FIREBASE_KEY_JSON }}
+        run: |
+          printf '%s' "$KEY" > "$RUNNER_TEMP/sa.json"
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json" npx --yes firebase-tools@13 deploy --only hosting --project grid-pilot-7c4ac --non-interactive
