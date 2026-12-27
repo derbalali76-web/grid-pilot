@@ -31,6 +31,7 @@ import config as C  # noqa: E402
 import engine as E  # noqa: E402
 import core_hold  # noqa: E402,F401  تجربة نواة عملة Spot (اختبار فقط)
 import sell_grid  # noqa: E402,F401  تجربة جانب «بيع ثم شراء» (اختبار فقط)
+import belt  # noqa: E402  تجربة الحزام المزدوج (اختبار فقط)
 
 logging.getLogger("engine").setLevel(logging.ERROR)
 
@@ -176,7 +177,14 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
     grid_cap = float(S.ACTIVE_CAPITAL) + float(S.RESERVE_CAPITAL)
     external = float(getattr(S, "BT_CORE_CAPITAL", 0) or 0) + float(getattr(S, "BT_SELLGRID_CAPITAL", 0) or 0)
     engine_sg = float(getattr(S, "SELL_GRID_CAPITAL", 0) or 0) if getattr(S, "SELL_GRID_ENABLED", False) else 0.0
-    start_cap = grid_cap + external + engine_sg
+    low = belt.LowBelt(S.BT_BELT_LOW_CAP, getattr(S, "BT_BELT_LOW_N", 5), getattr(S, "BT_BELT_STEP", 0.12)) \
+        if float(getattr(S, "BT_BELT_LOW_CAP", 0) or 0) > 0 else None
+    up = belt.UpBelt(S.BT_BELT_UP_PCT, getattr(S, "BT_BELT_UP_N", 5), getattr(S, "BT_BELT_STEP", 0.12),
+                     getattr(S, "BT_BELT_UP_FAR", 1.0)) if float(getattr(S, "BT_BELT_UP_PCT", 0) or 0) > 0 else None
+    start_cap = grid_cap + external + engine_sg + (low.start if low else 0)
+
+    def belts_value(px):
+        return (low.value(px) if low else 0.0) + (up.pnl(px) if up else 0.0)
     paper = {"quote": str(grid_cap), "base": "0"}
     tmp = tempfile.mkdtemp()
     ex = E.PaperExchange(S.SYMBOL, paper, feed, None, None)
@@ -212,6 +220,10 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
             clock.now = ts + 15 * (i + 1)
             feed.price = p
             eng.step()
+            if low:
+                low.tick(p)
+            if up:
+                up.tick(p, eng.trades)
         if sp and ts - sp_at >= 300:
             sp_at = ts
             ph = eng.support_phase()
@@ -227,7 +239,7 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
         if ts - last_sample >= 3600:
             last_sample = ts
             base, quote = ex.balances(eng.f)
-            eq = float(quote) + float(base) * c + float(eng.hedge_pnl(E.D(c))) + external
+            eq = float(quote) + float(base) * c + float(eng.hedge_pnl(E.D(c))) + external + belts_value(c)
             peak = max(peak, eq)
             max_dd = max(max_dd, (peak - eq) / peak * 100 if peak else 0)
             series.append([int(ts), round(eq, 2), round(float(eng.realized + eng.offset_pool), 2),
@@ -239,7 +251,7 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
     base, quote = ex.balances(eng.f)
     last_price = c
     hedge_pnl = float(eng.hedge_pnl(E.D(last_price)))
-    eq = float(quote) + float(base) * last_price + hedge_pnl + external
+    eq = float(quote) + float(base) * last_price + hedge_pnl + external + belts_value(last_price)
     days = minutes / 1440
     bh = start_cap * last_price / first_price
     return {
@@ -268,6 +280,10 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
             "sg_coin_gain": round(float(E.D(eng.sg.get("coin_gain", "0"))), 3), "sg_rebal": eng.sg.get("rebal_count", 0),
             "sg_rebal_spent": round(float(E.D(eng.sg.get("rebal_spent", "0"))), 2)} if eng.sg.get("slots") else {}),
         "hunt_cycles": eng.hunt_cycles,
+        **({"low_cycles": low.cycles, "low_profit": round(low.profit, 2), "low_value": round(low.value(last_price), 2),
+            "low_open_pos": len(low.pos)} if low else {}),
+        **({"up_cycles": up.cycles, "up_pnl": round(up.pnl(last_price), 2), "up_forced": up.forced,
+            "up_lent": round(up.lent, 3)} if up else {}),
         **({"profit_mode": sp.mode, "ready": round(float(sp.ready), 2),
             "sup2_layers": sum(1 for t in eng.trades if t.sup2), "sup2_max": sup2_max,
             "phase_hours": {k: round(v * 5 / 60) for k, v in phases.items()}} if sp else {}),

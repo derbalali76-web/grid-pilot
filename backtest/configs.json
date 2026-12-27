@@ -1248,5 +1248,72 @@
    "FILL_DOUBLE": 0.2,
    "BT_PROFIT_MODE": "COLLECT"
   }
+ },
+ "DB0": {
+  "title": "الحالي",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT"
+  }
+ },
+ "DBL": {
+  "title": "حزام سفلي 1000$",
+  "settings": {
+   "ACTIVE_CAPITAL": 2300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "BT_BELT_LOW_CAP": 1000.0,
+   "BT_BELT_LOW_N": 5,
+   "BT_BELT_STEP": 0.12
+  }
+ },
+ "DBU": {
+  "title": "حزام علوي 10%",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "BT_BELT_UP_PCT": 0.1,
+   "BT_BELT_UP_N": 5,
+   "BT_BELT_STEP": 0.12,
+   "BT_BELT_UP_FAR": 1.0
+  }
+ },
+ "DBU25": {
+  "title": "حزام علوي 25%",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "BT_BELT_UP_PCT": 0.25,
+   "BT_BELT_UP_N": 5,
+   "BT_BELT_STEP": 0.12,
+   "BT_BELT_UP_FAR": 1.0
+  }
+ },
+ "DB2": {
+  "title": "الحزامان (1000$ + 10%)",
+  "settings": {
+   "ACTIVE_CAPITAL": 2300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "BT_BELT_LOW_CAP": 1000.0,
+   "BT_BELT_LOW_N": 5,
+   "BT_BELT_STEP": 0.12,
+   "BT_BELT_UP_PCT": 0.1,
+   "BT_BELT_UP_N": 5,
+   "BT_BELT_UP_FAR": 1.0
+  }
  }
 }
