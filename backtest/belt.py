@@ -63,77 +63,9 @@ class LowBelt:
             k += 1
 
 
-class UpBelt:
-    def __init__(self, pct, n, step, far):
-        self.pct, self.n, self.s, self.far = D(pct), int(n), D(step) / 100, D(far) / 100
-        self.coins = 0.0      # عملات حرة لدى الحزام
-        self.cash = 0.0
-        self.lent = 0.0       # عملات مستعارة يجب إعادتها
-        self.sells = []       # [price, qty]
-        self.rebuys = []      # [price, cash]
-        self.cycles, self.forced = 0, 0
-        self.forced_cost = 0.0
+import upbelt as _ub  # noqa: E402  النموذج نفسه المستخدم في وضع المحاكاة على الخادم
 
-    def pnl(self, p):
-        coins = self.coins + sum(q for _, q in self.sells)
-        cash = self.cash + sum(c for _, c in self.rebuys)
-        return cash + (coins - self.lent) * p
 
-    def _cancel_all(self):
-        for _, q in self.sells:
-            self.coins += q
-        for _, c in self.rebuys:
-            self.cash += c
-        self.sells, self.rebuys = [], []
-
+class UpBelt(_ub.UpBelt):
     def tick(self, p, trades, tick=0.01):
-        bid, ask = p, p + tick
-        far = sum(float(t.qty) for t in trades
-                  if t.status == "SELL_OPEN" and float(t.qty) > 0 and float(t.sell_price) > p * (1 + self.far))
-        want = self.pct * far
-        if want > self.lent * 1.05 + 1e-9:                # استعارة إضافية
-            self.coins += want - self.lent
-            self.lent = want
-        elif want < self.lent * 0.95 - 1e-9:               # إعادة
-            self._cancel_all()
-            back = self.lent - want
-            give = min(self.coins, back)
-            self.coins -= give
-            short = back - give
-            if short > 1e-9:                                # شراء بالسوق لإعادة العملات
-                self.cash -= short * ask
-                self.forced += 1
-                self.forced_cost += short * ask
-            self.lent = want
-            if self.cash > 0 and self.lent > 0 and self.coins < 1e-9:
-                pass
-        for o in self.sells[:]:
-            if ask > o[0]:
-                self.sells.remove(o)
-                self.rebuys.append([o[0] * (1 - self.s), o[1] * o[0]])
-        for o in self.rebuys[:]:
-            if bid < o[0]:
-                self.rebuys.remove(o)
-                self.coins += o[1] / o[0]
-                self.cycles += 1
-        # ملاحقة نزولاً: أوامر البيع البعيدة تقترب من السعر
-        low = min((o[0] for o in self.sells), default=None)
-        if low is not None and ask < low * (1 - self.s) ** 2:
-            for _, q in self.sells:
-                self.coins += q
-            self.sells = []
-        if self.coins * p >= 5 and len(self.sells) < self.n:
-            slots = self.n - len(self.sells)
-            q = self.coins / slots
-            if q * p < 5:
-                slots, q = 1, self.coins
-            busy = [o[0] for o in self.sells] + [o[0] for o in self.rebuys]
-            k = 1
-            while slots and k < 200:
-                px = ask * (1 + self.s * k)
-                if all(abs(px - b) > b * self.s / 2 for b in busy):
-                    self.sells.append([px, q])
-                    self.coins -= q
-                    busy.append(px)
-                    slots -= 1
-                k += 1
+        super().tick(p, p + tick, trades)

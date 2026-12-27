@@ -530,6 +530,9 @@ class Engine:
         self.trend_checked_at = 0.0
         self.price_window = deque()
         self.sg = st.get("sell_grid", {})  # جانب العملات (بيع ثم شراء)
+        self.ub = None             # الحزام العلوي (محاكاة على الأسعار الحية)
+        self.ub_state = st.get("upbelt", {})
+        self.ub_logged = 0.0
 
     def save_state(self):
         st = self.state_dict()
@@ -567,6 +570,7 @@ class Engine:
             "dyn_sell_step": None if self.dyn_sell_step is None else str(self.dyn_sell_step), "regime": self.regime,
             "hedge_trigger": None if self.hedge_trigger is None else str(self.hedge_trigger),
             "sell_grid": self.sg,
+            "upbelt": self.ub_state,
             "stable_blocked": self.stable_blocked, "daily_log": self.daily_log[-400:],
             "saved_at": time.time(),
         }
@@ -2219,6 +2223,7 @@ class Engine:
                 self.trail("GRID")
         self.place_pending()
         self.manage_sell_grid(mid)
+        self.manage_upbelt()
         self._record_history(mid)
 
     # ======================================================================
@@ -2531,6 +2536,15 @@ class Engine:
                             f"ربح {profit:.2f}$ • {cycles} دورة • عالق {sum(1 for t in self.trades if t.stuck)} • السوق: {names.get(m['state'], '')}"
                             f" • حذر {c['min'] * 100 // tot_min}% من الوقت • رد سريع {c['fast']}×", True)
                 self.caution = {"fast": 0, "layers": 0, "min": 0, "checks": 0}
+                if self.ub:
+                    ub = self.ub
+                    d0 = self.ub_state.get("day0", {})
+                    pnl = ub.pnl(float(self.bid))
+                    self.notify("info", "الحزام العلوي (محاكاة) — أمس",
+                                f"{ub.cycles - d0.get('cycles', 0)} دورة • النتيجة {pnl - d0.get('pnl', 0):+.2f}$ • "
+                                f"إعادة اضطرارية {ub.forced - d0.get('forced', 0)}× • مستعار {ub.lent:.2f} {self.f.base} • "
+                                f"الإجمالي منذ البدء {pnl:+.2f}$", True)
+                    self.ub_state["day0"] = {"cycles": ub.cycles, "pnl": pnl, "forced": ub.forced}
                 if (int(key) + 5) % 7 == 0 and len(self.daily_log) >= 2:  # بداية أسبوع (السبت)
                     week = self.daily_log[-7:]
                     tot = sum(x[1] for x in week)
@@ -2538,6 +2552,38 @@ class Engine:
                     self.notify("success", "ملخص الأسبوع",
                                 f"ربح {tot:.2f}$ في {len(week)} أيام • متوسط {tot / len(week):.2f}$ يومياً • أفضل يوم {best[1]:.2f}$", True)
             self.day_key, self.day_start_realized, self.day_start_cycles = key, self.realized, self.cycles
+
+    def manage_upbelt(self):
+        """الحزام العلوي — وضع SHADOW فقط حالياً: نموذج حسابي على الأسعار الحية، لا يضع أي أمر."""
+        mode = str(getattr(self.s, "UP_BELT_MODE", "OFF") or "OFF").upper()
+        if mode == "OFF" or str(getattr(self.s, "BOT_ID", "main")) != "main":
+            return
+        if self.ub is None:
+            from upbelt import UpBelt
+            self.ub = UpBelt(getattr(self.s, "UP_BELT_PCT", 0.6), getattr(self.s, "UP_BELT_N", 5),
+                             getattr(self.s, "UP_BELT_STEP", 0.2), getattr(self.s, "UP_BELT_FAR", 3.0))
+            if self.ub_state:
+                self.ub.load(self.ub_state)
+            else:
+                self.ub_state = {"started_at": time.time()}
+        day0 = self.ub_state.get("day0")
+        started = self.ub_state.get("started_at", time.time())
+        try:
+            self.ub.tick(self.bid, self.ask, self.trades)
+        except Exception as e:  # المحاكاة لا يجب أن تعطل البوت أبداً
+            log.warning("Up-belt shadow error: %s", e)
+            return
+        st = self.ub.to_dict()
+        st["started_at"] = started
+        if day0:
+            st["day0"] = day0
+        self.ub_state = st
+        now = time.time()
+        if now - self.ub_logged >= 3600:
+            self.ub_logged = now
+            log.info("Up-belt SHADOW: lent %.3f, cycles %d, forced %d, pnl %.2f$, sells %d, rebuys %d",
+                     self.ub.lent, self.ub.cycles, self.ub.forced, self.ub.pnl(float(self.bid)),
+                     len(self.ub.sells), len(self.ub.rebuys))
 
     def sg_snapshot(self, mid):
         slots = self._sg_slots()

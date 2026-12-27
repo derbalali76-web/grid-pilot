@@ -158,6 +158,7 @@ def make_settings(overrides):
     s.HISTORY_POINT_MINUTES = 60
     s.NOTIFY_EACH_CYCLE = False
     s.DRY_RUN_SIMULATED_MAKER_FEE = None
+    s.UP_BELT_MODE = "OFF"   # وضع المحاكاة الحي معطل في الاختبار (الحزام يُختبر عبر BT_BELT_*)
     for k, v in overrides.items():
         setattr(s, k, v)
     return s
@@ -284,6 +285,8 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
             "low_open_pos": len(low.pos)} if low else {}),
         **({"up_cycles": up.cycles, "up_pnl": round(up.pnl(last_price), 2), "up_forced": up.forced,
             "up_lent": round(up.lent, 3)} if up else {}),
+        **({"shadow_cycles": eng.ub.cycles, "shadow_pnl": round(eng.ub.pnl(last_price), 2),
+            "shadow_forced": eng.ub.forced} if getattr(eng, "ub", None) else {}),
         **({"profit_mode": sp.mode, "ready": round(float(sp.ready), 2),
             "sup2_layers": sum(1 for t in eng.trades if t.sup2), "sup2_max": sup2_max,
             "phase_hours": {k: round(v * 5 / 60) for k, v in phases.items()}} if sp else {}),
