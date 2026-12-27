@@ -1194,5 +1194,59 @@
    "FILL_DOUBLE": 0.2,
    "BT_PROFIT_MODE": "AUTO"
   }
+ },
+ "ND0": {
+  "title": "الحالي",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "FILL_NEAR_DENSE": 0
+  }
+ },
+ "ND1": {
+  "title": "أقرب أمر كثيف",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "FILL_NEAR_DENSE": 1
+  }
+ },
+ "ND2": {
+  "title": "أقرب أمرين كثيفين",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "FILL_NEAR_DENSE": 2
+  }
+ },
+ "ND3": {
+  "title": "أقرب 3 أوامر كثيفة",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "FILL_NEAR_DENSE": 3
+  }
+ },
+ "FS35": {
+  "title": "بدء التباعد عند 35%",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.35,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT"
+  }
  }
 }
