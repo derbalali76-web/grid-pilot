@@ -317,7 +317,7 @@ nav .badge{position:absolute;top:0;right:calc(50% - 20px);min-width:17px;height:
 .login p{color:var(--mute);margin:0 0 24px}
 .login .inp{width:100%;text-align:right;direction:ltr;padding:14px;margin-bottom:10px;border-radius:14px}
 .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;display:flex;align-items:flex-end;justify-content:center}
-.modal{width:100%;max-width:520px;background:var(--card);border:1px solid var(--line);border-radius:24px 24px 0 0;padding:22px 18px calc(22px + var(--safe-b));animation:up .22s ease}
+.modal{width:100%;max-width:520px;max-height:92vh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--card);border:1px solid var(--line);border-radius:24px 24px 0 0;padding:22px 18px calc(22px + var(--safe-b));animation:up .22s ease}
 @keyframes up{from{transform:translateY(40px);opacity:0}}
 .modal h2{margin:0 0 8px;font-size:19px}
 .modal p{color:var(--mute);line-height:1.7;margin:0 0 16px;font-size:14px}
@@ -1430,7 +1430,7 @@ function capSheet(s) {
   const usdt = bal ? Math.floor(bal.usdt || 0) : 0, avail = fdOut + usdt;
   let split = 56;
   const root = $("#modalRoot");
-  root.innerHTML = `<div class="modal-bg"><div class="modal" style="max-height:none"><h2 style="margin-bottom:6px">➕ زيادة رأس المال</h2>
+  root.innerHTML = `<div class="modal-bg"><div class="modal"><h2 style="margin-bottom:6px">➕ زيادة رأس المال</h2>
     <div class="muted" style="font-size:12.5px;margin-bottom:10px">${bal ? `متاح في حسابك (من بايننس): <b class="num">FDUSD ${nf(fdOut, 0)} + USDT ${nf(usdt, 0)} = $${nf(avail, 0)}</b>` : `⏳ جارٍ قراءة رصيدك من بايننس… (FDUSD المتاح خارج البوت: <b class="num">$${nf(fdOut, 0)}</b>)`}</div>
     <input id="capIn" class="inp num" inputmode="decimal" style="width:100%;box-sizing:border-box;text-align:center;font-size:16px" placeholder="المبلغ">
     <div style="display:flex;gap:6px;margin-top:8px">${[200, 500, 1000].map(v => `<button class="btn ghost" style="flex:1;padding:6px;font-size:12.5px" data-v="${v}">${v}</button>`).join("")}
@@ -1531,7 +1531,7 @@ function ubSheet(s) {
   const rows = [...u.sells.slice(0, 5).map(([p, q]) => `<div class="rw"><span>🔴 بيع ${nf(q)} SOL</span><b class="num">${nf(p)}</b></div>`),
                 ...u.rebuys.slice(0, 5).map(([p, q]) => `<div class="rw"><span>🟢 إعادة شراء ${nf(q)} SOL</span><b class="num">${nf(p)}</b></div>`)].join("")
     || `<div class="rw"><span style="color:var(--mute)">لا أوامر الآن — لا توجد صفقات بعيدة عن السعر</span></div>`;
-  root.innerHTML = `<div class="modal-bg"><div class="modal" style="max-height:none"><h2 style="margin-bottom:10px">🧪 الحزام العلوي${u.mode === "LIVE" ? "" : " (محاكاة)"}</h2>
+  root.innerHTML = `<div class="modal-bg"><div class="modal"><h2 style="margin-bottom:10px">🧪 الحزام العلوي${u.mode === "LIVE" ? "" : " (محاكاة)"}</h2>
     <div class="obx"><div class="rw"><span>يستعير ${Math.round(u.pct * 100)}% من عملات الصفقات التي هدفها أبعد من ${nf(u.far, 0)}% عن السعر، ويتداول بها بفارق ${nf(u.step)}%.${u.mode === "LIVE" ? "" : " هذه محاكاة على الأسعار الحقيقية، لا أوامر في Binance."}</span></div></div>
     <div class="obx"><div class="rw"><span>عملات مستعارة</span><b class="num">${nf(u.lent)} SOL</b></div>
       <div class="rw"><span>دورات اليوم / منذ البداية</span><b class="num">${u.day_cycles} / ${u.cycles}</b></div>
@@ -1561,7 +1561,8 @@ function profitSheet(s) {
   const fundNow = (s.fund || {}).amount || 0;
   const root = $("#modalRoot");
   const draw = () => {
-    root.innerHTML = `<div class="modal-bg"><div class="modal" style="max-height:none"><h2 style="margin-bottom:10px">💰 ماذا تفعل بأرباحك؟</h2>
+    const keep = root.querySelector(".modal")?.scrollTop || 0;
+    root.innerHTML = `<div class="modal-bg"><div class="modal"><h2 style="margin-bottom:10px">💰 ماذا تفعل بأرباحك؟</h2>
       ${S.isOwner ? `<div class="obx"><div class="rw"><span>ربح بانتظار التوزيع</span><b class="num" style="color:var(--gold2)">$${nf(p.pending || 0)}</b></div>
         <div class="rw"><span style="font-size:11.5px;color:var(--mute)">يوزّعه البوت تلقائياً كل 5 دقائق حسب اختيارك</span></div></div>`
       : `<div class="obx" style="border-color:rgba(122,167,255,.45);background:rgba(122,167,255,.07)">
@@ -1580,6 +1581,7 @@ function profitSheet(s) {
         ${p.ready > 0 ? `<div class="rw"><span style="font-size:11.5px;color:var(--mute)">بعد سحبها من بايننس اضغط:</span><button class="btn ghost" id="rdyReset" style="flex:none;width:auto;padding:3px 9px;font-size:11.5px">سحبتها ✓</button></div>` : ""}</div>`}
       <div class="muted" style="font-size:11.5px">يُطبَّق اختيارك على الأرباح القادمة، وتستطيع تغييره في أي وقت.</div>
       <div class="row" style="margin-top:10px;gap:8px"><button class="btn primary" style="flex:2" id="pmSave">حفظ</button><button class="btn ghost" style="flex:1" id="mNo">إغلاق</button></div></div></div>`;
+    root.querySelector(".modal").scrollTop = keep;
     const close = () => root.innerHTML = "";
     $(".modal-bg").onclick = e => { if (e.target.classList.contains("modal-bg")) close(); };
     $("#mNo").onclick = close;
@@ -1605,7 +1607,7 @@ async function paySheet() {
   const left = Math.max(0, b.due - b.paid), fee10 = b.profit * 0.10, carry = b.fee - fee10, held = S.status?.sub?.held || 0;
   const row = (l, v, c = "") => `<div class="rw"><span>${l}</span><b class="num" ${c ? `style="color:${c}"` : ""}>${v}</b></div>`;
   const root = $("#modalRoot");
-  root.innerHTML = `<div class="modal-bg"><div class="modal" style="max-height:none"><h2 style="margin-bottom:4px">🔔 حان وقت التجديد</h2>
+  root.innerHTML = `<div class="modal-bg"><div class="modal"><h2 style="margin-bottom:4px">🔔 حان وقت التجديد</h2>
     <div class="muted" style="font-size:12.5px;margin-bottom:8px">مهلة الدفع حتى ${fmtDate(b.deadline)}</div>
     <div class="obx">${row("أرباحك المحققة هذا الشهر", "$" + nf(b.profit), "var(--green)")}${row("10% من الأرباح", nf(fee10))}
       ${carry > 0.005 ? row("مُرحّل من الشهر السابق", "+" + nf(carry)) : ""}${b.credit_in > 0 ? row("رصيدك السابق", "−" + nf(b.credit_in), "var(--green)") : ""}
