@@ -45,13 +45,6 @@ class UpBelt:
         cash = self.cash + sum(c for _, c in self.rebuys)
         return cash + (coins - self.lent) * p
 
-    def _cancel_all(self):
-        for _, q in self.sells:
-            self.coins += q
-        for _, c in self.rebuys:
-            self.cash += c
-        self.sells, self.rebuys = [], []
-
     def far_qty(self, trades, p):
         tot, ids = 0.0, set()
         for t in trades:
@@ -73,15 +66,30 @@ class UpBelt:
             self.coins += want - self.lent
             self.lent = want
         elif want < self.lent * 0.95 - 1e-9:               # إعادة
-            self._cancel_all()
             back = self.lent - want
-            give = min(self.coins, back)
+            give = min(self.coins, back)                    # 1) العملات الحرة
             self.coins -= give
-            short = back - give
-            if short > 1e-9:                                # شراء بالسعر الحالي لإعادة العملات
-                self.cash -= short * ask
+            back -= give
+            for o in sorted(self.sells, key=lambda x: -x[0]):   # 2) إلغاء أوامر البيع (الأبعد أولاً)
+                if back <= 1e-12:
+                    break
+                q = min(o[1], back)
+                o[1] -= q
+                back -= q
+            self.sells = [o for o in self.sells if o[1] > 1e-12]
+            if back > 1e-12:                                # 3) شراء بالسعر الحالي من نقد أوامر إعادة الشراء
+                need = back * ask
+                for o in sorted(self.rebuys, key=lambda x: x[0]):   # الأبعد أولاً
+                    if need <= 1e-9:
+                        break
+                    c = min(o[1], need)
+                    o[1] -= c
+                    self.cash += c
+                    need -= c
+                self.rebuys = [o for o in self.rebuys if o[1] > 1e-9]
+                self.cash -= back * ask
                 self.forced += 1
-                self.forced_cost += short * ask
+                self.forced_cost += back * ask
             self.lent = want
         for o in self.sells[:]:
             if ask > o[0]:
@@ -94,6 +102,9 @@ class UpBelt:
                 self.cycle_profit += (got - o[1] / (o[0] / (1 - self.s))) * o[0]
                 self.coins += got
                 self.cycles += 1
+        if self.cash >= 5:                                  # نقد خامل (من إعادة سابقة) يعود أمر إعادة شراء
+            self.rebuys.append([bid * (1 - self.s), self.cash])
+            self.cash = 0.0
         # ملاحقة نزولاً: أوامر البيع البعيدة تقترب من السعر
         low = min((o[0] for o in self.sells), default=None)
         if low is not None and ask < low * (1 - self.s) ** 2:
