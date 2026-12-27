@@ -541,7 +541,8 @@ function walletCard(s) {
   const out = [];
   if (exSol * px >= 1) out.push(`${nf(exSol, 3)} SOL`);
   if (exCash >= 1) out.push(`${m(exCash, 0)} FDUSD`);
-  const outLine = exCash <= -1 ? `<div class="wout neg">⚠️ ينقص البوت ${m(-exCash, 0)} FDUSD عن رأس المال المحدد</div>`
+  const gapTol = Math.max(10, (st.ACTIVE_CAPITAL || 0) * 0.005);   // فروق التقريب الصغيرة ليست نقصاً
+  const outLine = exCash <= -gapTol ? `<div class="wout neg">⚠️ ينقص البوت ${m(-exCash, 0)} FDUSD عن رأس المال المحدد</div>`
     : out.length ? `<div class="wout">💤 خارج البوت (غير مستعمل): <b class="num">${out.join(" + ")}</b> ≈ <b class="num">${m(exSol * px + Math.max(0, exCash), 0)}</b></div>` : "";
   return `<div class="card wal">
     <div class="wtop"><div><span>${I.wallet} رأس مال البوت${!DEMO ? `<button class="capAdd" id="capAdd">➕ زيادة</button>` : ""}</span><div class="wv num">${m(cap, 0)}</div></div>
@@ -696,7 +697,7 @@ function onControl(cmd) {
    RENDER — Grid ladder
    ===================================================================== */
 function renderGrid() {
-  if (S.lgest) return;
+  if (S.lgest && Date.now() - (S.lgestAt || 0) < 4000) return;   // أثناء اللمس فقط، ولا يتجمد أبداً بعدها
   const s = S.status, el = $("#tab-grid");
   if (!s) { el.innerHTML = `<div class="skeleton">—</div>`; return; }
   const LD = ladderParts(s);
@@ -786,12 +787,12 @@ function ladderEvents(det, s, fullLo, fullHi) {
     const k = Math.min(maxSpan, Math.max(minSpan, span)) / span, c = (S.lz.hi + S.lz.lo) / 2;
     S.lz = {lo: c - (c - S.lz.lo) * k, hi: c + (S.lz.hi - c) * k}; };
   const pts = new Map(); let start = null, moved = false, raf = 0;
-  const draw = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; S.lgest = false; redrawLadder(); S.lgest = true; }); };
+  const draw = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; redrawLadder(); }); };
   const pick = (clientY) => { const p = toP(clientY), tol = (S.lz.hi - S.lz.lo) * 0.03; let best = null, bd = 1e9;
     det.forEach((d, i) => { const dd = Math.abs(d.p - p); if (dd < bd && dd <= tol) { bd = dd; best = i; } }); return best; };
-  svg.onpointerdown = e => { svg.setPointerCapture(e.pointerId); pts.set(e.pointerId, e.clientY); moved = false; S.lgest = true;
+  svg.onpointerdown = e => { svg.setPointerCapture(e.pointerId); pts.set(e.pointerId, e.clientY); moved = false; S.lgest = true; S.lgestAt = Date.now();
     start = {lz: {...S.lz}, ys: [...pts.values()]}; };
-  svg.onpointermove = e => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, e.clientY); const ys = [...pts.values()];
+  svg.onpointermove = e => { if (!pts.has(e.pointerId)) return; S.lgestAt = Date.now(); pts.set(e.pointerId, e.clientY); const ys = [...pts.values()];
     const r = svg.getBoundingClientRect(), perPx = (start.lz.hi - start.lz.lo) / r.height * (H / (H - top - bot));
     if (ys.length >= 2 && start.ys.length >= 2) {
       const d0 = Math.abs(start.ys[0] - start.ys[1]) || 1, d1 = Math.abs(ys[0] - ys[1]) || 1, k = d0 / d1;
@@ -1519,7 +1520,7 @@ function ubCard(s) {
     <div style="display:flex;justify-content:space-between;align-items:center"><b>🧪 الحزام العلوي ${tag}</b><span style="font-size:12.5px;color:var(--mute)">التفاصيل ‹</span></div>
     <div class="grid3 tight" style="grid-template-columns:1fr 1fr;margin-top:8px">
       <div><span>🔄 دورات اليوم</span><b class="num">${u.day_cycles}</b></div>
-      <div><span>💵 ربح اليوم</span><b class="num" style="color:${ubCol(u.day_pnl)}">${sgn(u.day_pnl)}</b></div>
+      <div><span>💵 نتيجة اليوم</span><b class="num" style="color:${ubCol(u.day_pnl)}">${sgn(u.day_pnl)}</b></div>
       <div><span>📦 عملات مستعارة</span><b class="num">${nf(u.lent)} SOL</b></div>
       <div><span>📈 منذ البداية</span><b class="num" style="color:${ubCol(u.pnl)}">${sgn(u.pnl)}</b></div></div>
     <div style="font-size:11.5px;color:var(--mute);margin-top:6px">${u.sells.length} أوامر بيع قرب السعر • إعادة اضطرارية ${u.forced}×${u.mode === "LIVE" ? "" : " • لا يضع أوامر حقيقية"}</div></div>`;
@@ -1535,7 +1536,7 @@ function ubSheet(s) {
     <div class="obx"><div class="rw"><span>يستعير ${Math.round(u.pct * 100)}% من عملات الصفقات التي هدفها أبعد من ${nf(u.far, 0)}% عن السعر، ويتداول بها بفارق ${nf(u.step)}%.${u.mode === "LIVE" ? "" : " هذه محاكاة على الأسعار الحقيقية، لا أوامر في Binance."}</span></div></div>
     <div class="obx"><div class="rw"><span>عملات مستعارة</span><b class="num">${nf(u.lent)} SOL</b></div>
       <div class="rw"><span>دورات اليوم / منذ البداية</span><b class="num">${u.day_cycles} / ${u.cycles}</b></div>
-      <div class="rw"><span>ربح اليوم / منذ البداية</span><b class="num" style="color:${ubCol(u.pnl)}">${sgn(u.day_pnl)} / ${sgn(u.pnl)}</b></div>
+      <div class="rw"><span>النتيجة اليوم / منذ البداية<br><small style="color:var(--mute)">تشمل الأوامر التي لم تكتمل دورتها</small></span><b class="num" style="color:${ubCol(u.pnl)}">${sgn(u.day_pnl)} / ${sgn(u.pnl)}</b></div>
       <div class="rw"><span>إعادة اضطرارية (شراء بسعر أعلى)</span><b class="num">${u.forced}×</b></div></div>
     <div style="font-size:13px;color:var(--mute);margin:8px 0 4px">${u.mode === "LIVE" ? "الأوامر الآن" : "الأوامر الافتراضية الآن"}</div>
     <div class="obx">${rows}</div>
