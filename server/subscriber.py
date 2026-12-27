@@ -185,6 +185,33 @@ class SubProfit:
             self.held_paid += amt
             self.save()
             return f"دُفع {amt:.2f}$ من المحجوز"
+        if typ == "use_ready":               # إعادة الأرباح المجمّعة للتداول حسب الاختيار (تلقائي / أنا أحدد)
+            m = str(p.get("mode", self.mode)).upper()
+            if m not in ("AUTO", "CUSTOM"):
+                raise ValueError("اختر «تلقائي» أو «أنا أحدد» أولاً")
+            if self.ready <= 0:
+                raise ValueError("لا توجد أرباح مجمّعة")
+            self.mode = m
+            if m == "CUSTOM" and p.get("split") is not None:
+                self.split = max(D(0), min(D(1), D(str(p.get("split"))) / D(100)))
+            amt = self.ready
+            try:                              # التحقق أن المبلغ ما زال في الرصيد الحر (لم يُسحب من Binance)
+                free = D(self.e.ex.free_quote(self.e.f)) - max(D(0), self.e.fund) - self.held
+                amt = max(D(0), min(amt, free))
+            except Exception as ex:
+                log.warning("use_ready balance check failed: %s", ex)
+                raise ValueError("تعذّر التحقق من رصيدك على Binance — حاول لاحقاً")
+            amt = amt.quantize(D("0.01"), rounding="ROUND_DOWN")
+            if amt < MIN_APPLY:
+                raise ValueError("الأرباح المجمّعة غير موجودة في رصيدك الحر على Binance (ربما سحبتها)")
+            self.ready -= amt
+            self.e.fund += amt
+            self.e.fund_withdrawn -= amt
+            self.pending += amt
+            self.pending = self._apply(self.pending)
+            self.save()
+            part = "" if self.ready <= 0 else f" (المتبقي غير الموجود في رصيدك: {self.ready:.2f}$)"
+            return f"أُضيف {amt:.2f}$ من الأرباح المجمّعة للتداول{part}"
         if typ == "ready_reset":             # المشترك سحب أرباحه المجمّعة
             self.ready = D(0)
             self.save()

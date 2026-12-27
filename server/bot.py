@@ -326,7 +326,7 @@ class Supervisor:
                 os.remove(self.engine.state_file)
             self.engine = self._make_engine()
             return "أُعيد ضبط المحاكاة"
-        if typ in ("profit_mode", "release_hold", "hold_used", "ready_reset"):
+        if typ in ("profit_mode", "release_hold", "hold_used", "ready_reset", "use_ready"):
             msg = self.sub.command(typ, p or {})
             self.engine.save_state()
             return msg

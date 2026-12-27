@@ -1571,8 +1571,13 @@ function profitSheet(s) {
       <div style="font-size:13px;color:var(--mute);margin:10px 0 2px">اختر ما يفعله البوت ${S.isOwner ? "بأرباحك" : "بباقي الأرباح"}:</div>
       ${Object.entries(PMODES).map(([k, [ic, t, d]]) => `<div class="popt ${mode === k ? "on" : ""}" data-m="${k}"><span class="dot"></span>
         <div style="flex:1"><div style="display:flex;justify-content:space-between;align-items:center"><b>${ic} ${t}</b>${k === "COLLECT" ? `<span style="font-size:11px;background:rgba(240,185,11,.18);color:var(--gold2);padding:2px 8px;border-radius:8px">الافتراضي</span>` : ""}</div><p>${d}</p>${k === "CUSTOM" && mode === "CUSTOM" ? splitSlider("pmSplit", split) : ""}</div></div>`).join("")}
-      <div class="obx"><div class="rw"><span>أرباح جاهزة للسحب</span><b class="num" style="color:var(--green)">$${nf(p.ready)}</b></div>
-        ${p.ready > 0 ? `<div class="rw"><span style="font-size:11.5px;color:var(--mute)">بعد سحبها من بايننس اضغط:</span><button class="btn ghost" id="rdyReset" style="flex:none;width:auto;padding:3px 9px;font-size:11.5px">سحبتها ✓</button></div>` : ""}</div>
+      ${p.ready > 0 && (mode === "AUTO" || mode === "CUSTOM") ? `<div class="obx" style="border-color:rgba(240,185,11,.45);background:rgba(240,185,11,.07)">
+        <div class="rw"><span>💵 أرباح مجمّعة سابقاً</span><b class="num" style="color:var(--gold2)">$${nf(p.ready)}</b></div>
+        <div class="rw"><span style="font-size:11.5px;color:var(--mute)">الاختيار الجديد يوزّع الأرباح القادمة فقط. لتوزيع المجمّعة أيضاً حسب «${PMODES[mode][1]}»:</span></div>
+        <button class="btn primary" id="useReady" style="margin-top:6px">➕ أضف الأرباح المجمّعة للتداول ($${nf(p.ready)})</button>
+        <div class="rw"><span style="font-size:11px;color:var(--mute)">فقط إن لم تسحبها من Binance. يتحقق البوت من رصيدك قبل الإضافة.</span></div></div>`
+      : `<div class="obx"><div class="rw"><span>أرباح جاهزة للسحب</span><b class="num" style="color:var(--green)">$${nf(p.ready)}</b></div>
+        ${p.ready > 0 ? `<div class="rw"><span style="font-size:11.5px;color:var(--mute)">بعد سحبها من بايننس اضغط:</span><button class="btn ghost" id="rdyReset" style="flex:none;width:auto;padding:3px 9px;font-size:11.5px">سحبتها ✓</button></div>` : ""}</div>`}
       <div class="muted" style="font-size:11.5px">يُطبَّق اختيارك على الأرباح القادمة، وتستطيع تغييره في أي وقت.</div>
       <div class="row" style="margin-top:10px;gap:8px"><button class="btn primary" style="flex:2" id="pmSave">حفظ</button><button class="btn ghost" style="flex:1" id="mNo">إغلاق</button></div></div></div>`;
     const close = () => root.innerHTML = "";
@@ -1584,6 +1589,9 @@ function profitSheet(s) {
     $("#relHold") && ($("#relHold").onclick = () => { close(); modal({title: "إلغاء حجز الاشتراك", confirm: "إلغاء الحجز",
       body: `سيعود <b class="num">$${nf(p.held)}</b> للتداول.<br>المستحق لاشتراكك في نهاية الشهر لا يتغير، وستدفعه من مال آخر.`, onOk: () => sendCommand("release_hold")}); });
     $("#rdyReset") && ($("#rdyReset").onclick = () => { close(); sendCommand("ready_reset"); });
+    $("#useReady") && ($("#useReady").onclick = () => { close(); modal({title: "إضافة الأرباح المجمّعة", confirm: "أضفها",
+      body: `سيُوزَّع <b class="num">$${nf(p.ready)}</b> حسب «${PMODES[mode][1]}»${mode === "CUSTOM" ? ` (${split}% لرأس المال و${100 - split}% للاحتياط)` : " (56% تكبير الصفقات و44% للاحتياط)"}، ويُحفظ هذا الاختيار للأرباح القادمة أيضاً.`,
+      onOk: () => sendCommand("use_ready", {mode, split})}); });
   };
   draw();
 }
