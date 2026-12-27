@@ -655,11 +655,7 @@ class Engine:
     def layer_gap(self, depth):
         """المسافة إلى الطبقة رقم depth تحت السابقة: كثيفة قرب السعر ومتباعدة كلما نزلنا."""
         g = D(getattr(self.s, "GRID_TIER_GROWTH", 1) or 1)
-        base = self.step_pct("GRID") * (g ** max(0, depth - 1))
-        # أقرب N أوامر شراء تبقى كثيفة (بلا مضاعف الامتلاء) لالتقاط التذبذب الضيق؛ الباقي يتباعد كالعادة
-        if depth <= int(getattr(self.s, "FILL_NEAR_DENSE", 0) or 0):
-            return base
-        return self.fill_gap(base)
+        return self.fill_gap(self.step_pct("GRID") * (g ** max(0, depth - 1)))
 
     def track_settle(self):
         now = time.time()
