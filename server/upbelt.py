@@ -11,8 +11,11 @@
 
 
 class UpBelt:
-    def __init__(self, pct, n, step, far):
+    def __init__(self, pct, n, step, far, ret=None):
         self.pct, self.n, self.s, self.far = float(pct), int(n), float(step) / 100, float(far) / 100
+        # تأخير الإعادة: يستعير حين يبعد الهدف أكثر من far، ولا يعيد إلا حين يقترب إلى أقل من ret
+        self.ret = self.far if ret is None else min(self.far, float(ret) / 100)
+        self.ids = set()      # الصفقات المستعار منها حالياً
         self.coins = 0.0      # عملات حرة لدى الحزام
         self.cash = 0.0
         self.lent = 0.0       # عملات مستعارة يجب إعادتها
@@ -26,7 +29,7 @@ class UpBelt:
     def to_dict(self):
         return {"coins": self.coins, "cash": self.cash, "lent": self.lent, "sells": self.sells, "rebuys": self.rebuys,
                 "cycles": self.cycles, "forced": self.forced, "forced_cost": self.forced_cost,
-                "cycle_profit": self.cycle_profit}
+                "cycle_profit": self.cycle_profit, "ids": sorted(self.ids)}
 
     def load(self, d):
         for k in ("coins", "cash", "lent", "forced_cost", "cycle_profit"):
@@ -34,6 +37,7 @@ class UpBelt:
         self.cycles, self.forced = int(d.get("cycles", 0)), int(d.get("forced", 0))
         self.sells = [list(map(float, x)) for x in d.get("sells", [])]
         self.rebuys = [list(map(float, x)) for x in d.get("rebuys", [])]
+        self.ids = set(d.get("ids", []))
         return self
 
     def pnl(self, p):
@@ -48,19 +52,23 @@ class UpBelt:
             self.cash += c
         self.sells, self.rebuys = [], []
 
-    @staticmethod
-    def far_qty(trades, p, far):
-        tot = 0.0
+    def far_qty(self, trades, p):
+        tot, ids = 0.0, set()
         for t in trades:
             st = t.status if isinstance(t.status, str) else str(t.status)
-            if st == "SELL_OPEN" and float(t.qty) > 0 and float(t.sell_price) > p * (1 + far):
+            if st != "SELL_OPEN" or float(t.qty) <= 0:
+                continue
+            tgt = float(t.sell_price)
+            if tgt > p * (1 + self.far) or (t.id in self.ids and tgt > p * (1 + self.ret)):
                 tot += float(t.qty)
+                ids.add(t.id)
+        self.ids = ids
         return tot
 
     def tick(self, bid, ask, trades):
         bid, ask = float(bid), float(ask)
         p = bid
-        want = self.pct * self.far_qty(trades, p, self.far)
+        want = self.pct * self.far_qty(trades, p)
         if want > self.lent * 1.05 + 1e-9:                # استعارة إضافية
             self.coins += want - self.lent
             self.lent = want

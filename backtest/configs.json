@@ -1567,5 +1567,65 @@
    "BT_BELT_STEP": 0.25,
    "BT_BELT_UP_FAR": 3.0
   }
+ },
+ "H25": {
+  "title": "حزام 60% يعيد عند 2.5%",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "BT_BELT_UP_PCT": 0.6,
+   "BT_BELT_UP_N": 5,
+   "BT_BELT_STEP": 0.2,
+   "BT_BELT_UP_FAR": 3.0,
+   "BT_BELT_UP_RET": 2.5
+  }
+ },
+ "H20": {
+  "title": "حزام 60% يعيد عند 2.0%",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "BT_BELT_UP_PCT": 0.6,
+   "BT_BELT_UP_N": 5,
+   "BT_BELT_STEP": 0.2,
+   "BT_BELT_UP_FAR": 3.0,
+   "BT_BELT_UP_RET": 2.0
+  }
+ },
+ "H15": {
+  "title": "حزام 60% يعيد عند 1.5%",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "BT_BELT_UP_PCT": 0.6,
+   "BT_BELT_UP_N": 5,
+   "BT_BELT_STEP": 0.2,
+   "BT_BELT_UP_FAR": 3.0,
+   "BT_BELT_UP_RET": 1.5
+  }
+ },
+ "H10": {
+  "title": "حزام 60% يعيد عند 1.0%",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "BT_BELT_UP_PCT": 0.6,
+   "BT_BELT_UP_N": 5,
+   "BT_BELT_STEP": 0.2,
+   "BT_BELT_UP_FAR": 3.0,
+   "BT_BELT_UP_RET": 1.0
+  }
  }
 }

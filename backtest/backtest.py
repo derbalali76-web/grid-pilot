@@ -181,7 +181,7 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
     low = belt.LowBelt(S.BT_BELT_LOW_CAP, getattr(S, "BT_BELT_LOW_N", 5), getattr(S, "BT_BELT_STEP", 0.12)) \
         if float(getattr(S, "BT_BELT_LOW_CAP", 0) or 0) > 0 else None
     up = belt.UpBelt(S.BT_BELT_UP_PCT, getattr(S, "BT_BELT_UP_N", 5), getattr(S, "BT_BELT_STEP", 0.12),
-                     getattr(S, "BT_BELT_UP_FAR", 1.0)) if float(getattr(S, "BT_BELT_UP_PCT", 0) or 0) > 0 else None
+                     getattr(S, "BT_BELT_UP_FAR", 1.0), getattr(S, "BT_BELT_UP_RET", None)) if float(getattr(S, "BT_BELT_UP_PCT", 0) or 0) > 0 else None
     start_cap = grid_cap + external + engine_sg + (low.start if low else 0)
 
     def belts_value(px):
