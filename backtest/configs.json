@@ -1469,5 +1469,103 @@
    "BT_BELT_STEP": 0.12,
    "BT_BELT_UP_FAR": 3.0
   }
+ },
+ "R50S20N5": {
+  "title": "R50S20N5",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "BT_BELT_UP_PCT": 0.5,
+   "BT_BELT_UP_N": 5,
+   "BT_BELT_STEP": 0.2,
+   "BT_BELT_UP_FAR": 3.0
+  }
+ },
+ "R50S20N10": {
+  "title": "R50S20N10",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "BT_BELT_UP_PCT": 0.5,
+   "BT_BELT_UP_N": 10,
+   "BT_BELT_STEP": 0.2,
+   "BT_BELT_UP_FAR": 3.0
+  }
+ },
+ "R40S20N10": {
+  "title": "R40S20N10",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "BT_BELT_UP_PCT": 0.4,
+   "BT_BELT_UP_N": 10,
+   "BT_BELT_STEP": 0.2,
+   "BT_BELT_UP_FAR": 3.0
+  }
+ },
+ "R60S20N5": {
+  "title": "R60S20N5",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "BT_BELT_UP_PCT": 0.6,
+   "BT_BELT_UP_N": 5,
+   "BT_BELT_STEP": 0.2,
+   "BT_BELT_UP_FAR": 3.0
+  }
+ },
+ "R50S30N5": {
+  "title": "R50S30N5",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "BT_BELT_UP_PCT": 0.5,
+   "BT_BELT_UP_N": 5,
+   "BT_BELT_STEP": 0.3,
+   "BT_BELT_UP_FAR": 3.0
+  }
+ },
+ "R40S30N5": {
+  "title": "R40S30N5",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "BT_BELT_UP_PCT": 0.4,
+   "BT_BELT_UP_N": 5,
+   "BT_BELT_STEP": 0.3,
+   "BT_BELT_UP_FAR": 3.0
+  }
+ },
+ "R50S25N10": {
+  "title": "R50S25N10",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "BT_BELT_UP_PCT": 0.5,
+   "BT_BELT_UP_N": 10,
+   "BT_BELT_STEP": 0.25,
+   "BT_BELT_UP_FAR": 3.0
+  }
  }
 }
