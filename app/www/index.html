@@ -603,7 +603,7 @@ function renderDash() {
     <div><span>${I.coin}الصفقة</span><b class="num">${usd(s.order_value, 0)}</b></div>
   </div>
 
-  ${S.isOwner ? subProfitCard(s) : subBanner() + subProfitCard(s)}
+  ${S.isOwner ? subProfitCard(s) + ubCard(s) : subBanner() + subProfitCard(s)}
 
   ${walletCard(s)}
   ${s.last_error ? `<div class="muted" style="margin-top:8px;color:var(--red);font-size:12px">آخر خطأ: <span class="num">${esc(s.last_error)}</span></div>` : ""}`;
@@ -611,6 +611,7 @@ function renderDash() {
   el.querySelectorAll("[data-fund]").forEach(b => b.onclick = () => fundSheet(s, b.dataset.fund));
   $("#capAdd") && ($("#capAdd").onclick = e => { e.stopPropagation(); capSheet(s); });
   $("#subProf") && ($("#subProf").onclick = () => profitSheet(s));
+  $("#ubCard") && ($("#ubCard").onclick = () => ubSheet(s));
   $("#subPay") && ($("#subPay").onclick = () => paySheet());
   $("#recenterBtn") && ($("#recenterBtn").onclick = () => {
     const net = (s.unrealized || 0);
@@ -1508,6 +1509,41 @@ function bindSlider(root, id, onChange) {
   el.oninput = upd;
   root.querySelectorAll(`[data-sp="${id}"]`).forEach(b => b.onclick = e => { e.stopPropagation(); el.value = b.dataset.v; upd(); });
 }
+const sgn = v => `${v >= 0 ? "+" : "-"}$${nf(Math.abs(v))}`;
+const ubCol = v => v >= 0 ? "var(--green)" : "var(--red)";
+function ubCard(s) {
+  const u = s.upbelt;
+  if (!u) return "";
+  const tag = u.mode === "LIVE" ? "" : `<span style="font-size:11px;background:rgba(122,167,255,.18);color:#7aa7ff;padding:2px 8px;border-radius:8px">محاكاة</span>`;
+  return `<div class="card cmp" id="ubCard" style="cursor:pointer;border-color:rgba(122,167,255,.45)">
+    <div style="display:flex;justify-content:space-between;align-items:center"><b>🧪 الحزام العلوي ${tag}</b><span style="font-size:12.5px;color:var(--mute)">التفاصيل ‹</span></div>
+    <div class="grid3 tight" style="grid-template-columns:1fr 1fr;margin-top:8px">
+      <div><span>🔄 دورات اليوم</span><b class="num">${u.day_cycles}</b></div>
+      <div><span>💵 ربح اليوم</span><b class="num" style="color:${ubCol(u.day_pnl)}">${sgn(u.day_pnl)}</b></div>
+      <div><span>📦 عملات مستعارة</span><b class="num">${nf(u.lent)} SOL</b></div>
+      <div><span>📈 منذ البداية</span><b class="num" style="color:${ubCol(u.pnl)}">${sgn(u.pnl)}</b></div></div>
+    <div style="font-size:11.5px;color:var(--mute);margin-top:6px">${u.sells.length} أوامر بيع قرب السعر • إعادة اضطرارية ${u.forced}×${u.mode === "LIVE" ? "" : " • لا يضع أوامر حقيقية"}</div></div>`;
+}
+function ubSheet(s) {
+  const u = s.upbelt;
+  if (!u) return;
+  const root = $("#modalRoot");
+  const rows = [...u.sells.slice(0, 5).map(([p, q]) => `<div class="rw"><span>🔴 بيع ${nf(q)} SOL</span><b class="num">${nf(p)}</b></div>`),
+                ...u.rebuys.slice(0, 5).map(([p, q]) => `<div class="rw"><span>🟢 إعادة شراء ${nf(q)} SOL</span><b class="num">${nf(p)}</b></div>`)].join("")
+    || `<div class="rw"><span style="color:var(--mute)">لا أوامر الآن — لا توجد صفقات بعيدة عن السعر</span></div>`;
+  root.innerHTML = `<div class="modal-bg"><div class="modal" style="max-height:none"><h2 style="margin-bottom:10px">🧪 الحزام العلوي${u.mode === "LIVE" ? "" : " (محاكاة)"}</h2>
+    <div class="obx"><div class="rw"><span>يستعير ${Math.round(u.pct * 100)}% من عملات الصفقات التي هدفها أبعد من ${nf(u.far, 0)}% عن السعر، ويتداول بها بفارق ${nf(u.step)}%.${u.mode === "LIVE" ? "" : " هذه محاكاة على الأسعار الحقيقية، لا أوامر في Binance."}</span></div></div>
+    <div class="obx"><div class="rw"><span>عملات مستعارة</span><b class="num">${nf(u.lent)} SOL</b></div>
+      <div class="rw"><span>دورات اليوم / منذ البداية</span><b class="num">${u.day_cycles} / ${u.cycles}</b></div>
+      <div class="rw"><span>ربح اليوم / منذ البداية</span><b class="num" style="color:${ubCol(u.pnl)}">${sgn(u.day_pnl)} / ${sgn(u.pnl)}</b></div>
+      <div class="rw"><span>إعادة اضطرارية (شراء بسعر أعلى)</span><b class="num">${u.forced}×</b></div></div>
+    <div style="font-size:13px;color:var(--mute);margin:8px 0 4px">${u.mode === "LIVE" ? "الأوامر الآن" : "الأوامر الافتراضية الآن"}</div>
+    <div class="obx">${rows}</div>
+    <div class="row" style="margin-top:10px"><button class="btn ghost" id="mNo">إغلاق</button></div></div></div>`;
+  const close = () => root.innerHTML = "";
+  $(".modal-bg").onclick = e => { if (e.target.classList.contains("modal-bg")) close(); };
+  $("#mNo").onclick = close;
+}
 function subProfitCard(s) {
   const p = s.sub || {mode: "COLLECT", held: 0, ready: 0, pending: 0};
   const m = PMODES[p.mode] || PMODES.COLLECT;
@@ -1673,6 +1709,7 @@ const Demo = {
       market: {state: "range", er: 0.12, sigma: 0.38, step: 0.19, mult: 2.07, lent: 1680, own: 0, free: 1120},
       today_profit: 8.42, today_cycles: 179, daily: Array.from({length: 75}, (_, i) => { const d = Math.floor(Date.now() / 86400000) - 75 + i, p = +(6 + 4 * Math.sin(i * 1.7) + (i % 5)).toFixed(2); return [d, p, Math.round(p / 0.047)]; }),
       boost: {enabled: true, mult: 2.07, er: 0.12, value: 387.5, profit: 0.78},
+       upbelt: {mode: "SHADOW", pct: 0.6, step: 0.2, far: 3, lent: 13.28, cycles: 14, forced: 0, pnl: 3.21, day_cycles: 14, day_pnl: 3.21, sells: [[142.66, 2.66], [142.94, 2.66], [143.23, 2.66]], rebuys: [[142.09, 2.65], [141.81, 2.65]]},
       sell_grid: {enabled: true, layers: 30, coins: 31.4, cash: 640, start_coins: 35.1, coin_equiv: 35.9, cycles: 287, coin_gain: 0.82, rebalance: true, rebal_count: 2, rebal_spent: 18.4},
       hedge: {enabled: false, on: false, qty: 0, pnl: 0, hunt_cycles: 214, hunt_lots: 6, rotating: true},
       guards: {trend_on: false, trend_bearish: false, trend_ma: 138.4, crash_on: true, crash_until: 0, buys_blocked: false, stop_pct: 0, stop_exits: 0, stop_loss_total: 0}, settings_ack: {version: null, errors: {}}, allow_live_switch: false, last_error: "", server_time_ms: now};

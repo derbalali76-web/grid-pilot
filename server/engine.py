@@ -2585,6 +2585,21 @@ class Engine:
                      self.ub.lent, self.ub.cycles, self.ub.forced, self.ub.pnl(float(self.bid)),
                      len(self.ub.sells), len(self.ub.rebuys))
 
+    def ub_snapshot(self, mid):
+        ub = self.ub
+        if not ub:
+            return None
+        p = float(mid)
+        d0 = self.ub_state.get("day0", {})
+        pnl = ub.pnl(p)
+        return {"mode": str(getattr(self.s, "UP_BELT_MODE", "OFF")).upper(),
+                "pct": float(ub.pct), "step": ub.s * 100, "far": ub.far * 100,
+                "lent": round(ub.lent, 4), "cycles": ub.cycles, "forced": ub.forced, "pnl": round(pnl, 2),
+                "day_cycles": ub.cycles - d0.get("cycles", 0), "day_pnl": round(pnl - d0.get("pnl", 0), 2),
+                "started_at": int(self.ub_state.get("started_at", 0) or 0),
+                "sells": [[round(px, 4), round(q, 4)] for px, q in sorted(ub.sells)][:10],
+                "rebuys": [[round(px, 4), round(c / px, 4)] for px, c in sorted(ub.rebuys, reverse=True)][:10]}
+
     def sg_snapshot(self, mid):
         slots = self._sg_slots()
         coins = sum((D(sl["coin"]) for sl in slots), ZERO)
@@ -2701,6 +2716,7 @@ class Engine:
                     for t in self.trades if t.kind in ("GRID", "BOTTOM") and (t.qty > 0 or t.status in (BUY_OPEN, BUY_PENDING))][:120],
             },
             "sell_grid": self.sg_snapshot(mid) if (self.sg_on() or self._sg_slots()) else {"enabled": False},
+            "upbelt": self.ub_snapshot(mid),
             "history": self.history[-200:],
             "started_at": int(self.started_at),
             "last_error": self.last_error if time.time() - getattr(self, "last_error_at", 0) < 600 else "",
