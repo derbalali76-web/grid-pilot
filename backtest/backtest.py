@@ -182,6 +182,8 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
         if float(getattr(S, "BT_BELT_LOW_CAP", 0) or 0) > 0 else None
     up = belt.UpBelt(S.BT_BELT_UP_PCT, getattr(S, "BT_BELT_UP_N", 5), getattr(S, "BT_BELT_STEP", 0.12),
                      getattr(S, "BT_BELT_UP_FAR", 1.0), getattr(S, "BT_BELT_UP_RET", None)) if float(getattr(S, "BT_BELT_UP_PCT", 0) or 0) > 0 else None
+    if up and getattr(S, "BT_BELT_UP_ER", None) is not None:
+        up.er_up = float(S.BT_BELT_UP_ER)
     start_cap = grid_cap + external + engine_sg + (low.start if low else 0)
 
     def belts_value(px):
@@ -224,7 +226,7 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
             if low:
                 low.tick(p)
             if up:
-                up.tick(p, eng.trades)
+                up.tick(p, eng.trades, eng=eng)
         if sp and ts - sp_at >= 300:
             sp_at = ts
             ph = eng.support_phase()

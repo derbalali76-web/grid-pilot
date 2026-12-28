@@ -67,5 +67,10 @@ import upbelt as _ub  # noqa: E402  النموذج نفسه المستخدم ف�
 
 
 class UpBelt(_ub.UpBelt):
-    def tick(self, p, trades, tick=0.01):
-        super().tick(p, p + tick, trades)
+    er_up = None   # إن حُدد: يتوقف الحزام في الصعود الواضح (اتجاه صاعد و ER ≥ هذه القيمة)
+
+    def tick(self, p, trades, tick=0.01, eng=None):
+        calm = True
+        if self.er_up is not None and eng is not None:
+            calm = not (getattr(eng, "regime_dir", "up") == "up" and float(getattr(eng, "regime_er", 0) or 0) >= self.er_up)
+        super().tick(p, p + tick, trades, calm)

@@ -58,10 +58,20 @@ class UpBelt:
         self.ids = ids
         return tot
 
-    def tick(self, bid, ask, trades):
+    def tick(self, bid, ask, trades, calm=True):
+        """calm=False (صعود واضح): لا استعارة جديدة ولا أوامر بيع جديدة؛ العملات تعود لصفقاتها بهدوء."""
         bid, ask = float(bid), float(ask)
         p = bid
         want = self.pct * self.far_qty(trades, p)
+        if not calm:
+            want = min(want, self.lent)
+            for _, q in self.sells:
+                self.coins += q
+            self.sells = []
+            give = min(self.coins, self.lent)
+            self.coins -= give
+            self.lent -= give
+            want = min(want, self.lent)
         if want > self.lent * 1.05 + 1e-9:                # استعارة إضافية
             self.coins += want - self.lent
             self.lent = want
@@ -111,7 +121,7 @@ class UpBelt:
             for _, q in self.sells:
                 self.coins += q
             self.sells = []
-        if self.coins * p >= 5 and len(self.sells) < self.n:
+        if calm and self.coins * p >= 5 and len(self.sells) < self.n:
             slots = self.n - len(self.sells)
             q = self.coins / slots
             if q * p < 5:
