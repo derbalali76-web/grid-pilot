@@ -2168,5 +2168,63 @@
    "BT_PROFIT_MODE": "COLLECT",
    "BOTTOM_TIER2": true
   }
+ },
+ "R2_ACC50": {
+  "title": "R2_ACC50",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 1212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "BT_ACC_BUDGET": 1000.0,
+   "BT_ACC_MA": 50,
+   "BT_ACC_ENTRY": 15.0,
+   "BT_ACC_STEP": 10.0
+  }
+ },
+ "R2_ACC100": {
+  "title": "R2_ACC100",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 1212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "BT_ACC_BUDGET": 1000.0,
+   "BT_ACC_MA": 100,
+   "BT_ACC_ENTRY": 25.0,
+   "BT_ACC_STEP": 10.0
+  }
+ },
+ "R2_ACC50G": {
+  "title": "R2_ACC50G",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 1212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "BT_ACC_BUDGET": 1000.0,
+   "BT_ACC_MA": 50,
+   "BT_ACC_ENTRY": 15.0,
+   "BT_ACC_STEP": 10.0,
+   "BT_ACC_EXIT_GAIN": 10.0
+  }
+ },
+ "R2_STABLE": {
+  "title": "R2_STABLE",
+  "settings": {
+   "ACTIVE_CAPITAL": 2000.0,
+   "RESERVE_CAPITAL": 200.0,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "STEP_MIN_PERCENT": 0.02,
+   "STEP_MAX_PERCENT": 0.1,
+   "TOP_SHIFT": 0.0,
+   "RANGE_BOOST_ENABLED": false,
+   "LONG_GUARD": false
+  }
  }
 }

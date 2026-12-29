@@ -32,6 +32,7 @@ import engine as E  # noqa: E402
 import core_hold  # noqa: E402,F401  تجربة نواة عملة Spot (اختبار فقط)
 import sell_grid  # noqa: E402,F401  تجربة جانب «بيع ثم شراء» (اختبار فقط)
 import belt  # noqa: E402  تجربة الحزام المزدوج (اختبار فقط)
+import accum  # noqa: E402  تجربة التجميع الذكي (اختبار فقط)
 
 logging.getLogger("engine").setLevel(logging.ERROR)
 
@@ -106,7 +107,7 @@ class SimClock:
 
 
 # دقة السعر وحجم الكمية لكل عملة (كما في Binance تقريباً)
-FILTERS = {"BTC": ("0.01", "0.00001"), "ETH": ("0.01", "0.0001"), "SOL": ("0.01", "0.001"),
+FILTERS = {"FDUSD": ("0.0001", "1"), "BTC": ("0.01", "0.00001"), "ETH": ("0.01", "0.0001"), "SOL": ("0.01", "0.001"),
            "BNB": ("0.01", "0.001"), "XRP": ("0.0001", "0.1"), "DOGE": ("0.00001", "1"), "LINK": ("0.001", "0.01")}
 
 
@@ -193,10 +194,15 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
                      getattr(S, "BT_BELT_UP_FAR", 1.0), getattr(S, "BT_BELT_UP_RET", None)) if float(getattr(S, "BT_BELT_UP_PCT", 0) or 0) > 0 else None
     if up and getattr(S, "BT_BELT_UP_ER", None) is not None:
         up.er_up = float(S.BT_BELT_UP_ER)
-    start_cap = grid_cap + external + engine_sg + (low.start if low else 0)
+    acc = accum.Accum(S.BT_ACC_BUDGET, getattr(S, "BT_ACC_MA", 50), getattr(S, "BT_ACC_ENTRY", 15.0),
+                      getattr(S, "BT_ACC_STEP", 10.0), getattr(S, "BT_ACC_N", 4), getattr(S, "BT_ACC_EXIT_GAIN", None)) \
+        if float(getattr(S, "BT_ACC_BUDGET", 0) or 0) > 0 else None
+    if acc:
+        acc.closes = list(feed.daily[-acc.ma_days:])   # المتوسط من بيانات ما قبل البداية
+    start_cap = grid_cap + external + engine_sg + (low.start if low else 0) + (acc.start if acc else 0)
 
     def belts_value(px):
-        return (low.value(px) if low else 0.0) + (up.pnl(px) if up else 0.0)
+        return (low.value(px) if low else 0.0) + (up.pnl(px) if up else 0.0) + (acc.value(px) if acc else 0.0)
     paper = {"quote": str(grid_cap), "base": "0"}
     tmp = tempfile.mkdtemp()
     ex = E.PaperExchange(S.SYMBOL, paper, feed, None, None)
@@ -232,6 +238,8 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
             clock.now = ts + 15 * (i + 1)
             feed.price = p
             eng.step()
+            if acc:
+                acc.tick(ts, p)
             if low:
                 low.tick(p)
             if up:
@@ -296,6 +304,8 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
             "low_open_pos": len(low.pos)} if low else {}),
         **({"up_cycles": up.cycles, "up_pnl": round(up.pnl(last_price), 2), "up_forced": up.forced,
             "up_lent": round(up.lent, 3)} if up else {}),
+        **({"acc_trades": acc.trades, "acc_realized": round(acc.realized, 2), "acc_value": round(acc.value(last_price), 2),
+            "acc_open_qty": round(acc.qty, 3)} if acc else {}),
         **({"shadow_cycles": eng.ub.cycles, "shadow_pnl": round(eng.ub.pnl(last_price), 2),
             "shadow_forced": eng.ub.forced} if getattr(eng, "ub", None) else {}),
         **({"profit_mode": sp.mode, "ready": round(float(sp.ready), 2),
