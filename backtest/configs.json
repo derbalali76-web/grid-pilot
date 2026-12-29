@@ -1980,5 +1980,35 @@
    "TOP_SHIFT_PLUS_BOOST": true,
    "RANGE_BOOST_MAX": 2.5
   }
+ },
+ "SP65": {
+  "title": "تقسيم 65/35",
+  "settings": {
+   "ACTIVE_CAPITAL": 3583.2,
+   "RESERVE_CAPITAL": 1929.4,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT"
+  }
+ },
+ "SP70": {
+  "title": "تقسيم 70/30",
+  "settings": {
+   "ACTIVE_CAPITAL": 3858.8,
+   "RESERVE_CAPITAL": 1653.8,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT"
+  }
+ },
+ "SP80": {
+  "title": "تقسيم 80/20",
+  "settings": {
+   "ACTIVE_CAPITAL": 4410.1,
+   "RESERVE_CAPITAL": 1102.5,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT"
+  }
  }
 }
