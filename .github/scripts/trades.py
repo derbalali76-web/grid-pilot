@@ -14,3 +14,5 @@ for k in ('started_at', 'start_time', 'created_at', 'realized', 'cycles', 'day_s
     if k in d: print('K', k, d[k])
 h = d.get('history') or []
 if h: print('HIST0', h[0] if not isinstance(h[0], dict) else {k: h[0][k] for k in list(h[0])[:6]}, 'len', len(h))
+dl = d.get('daily_log') or []
+print('DAILY', dl[-10:] if isinstance(dl, list) else dl)
