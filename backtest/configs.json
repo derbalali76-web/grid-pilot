@@ -2050,5 +2050,123 @@
    "BOTTOM_LAYERS": 17,
    "TOP_SHIFT_LAYERS": 17
   }
+ },
+ "R1_S45": {
+  "title": "R1_S45",
+  "settings": {
+   "ACTIVE_CAPITAL": 2480.7,
+   "RESERVE_CAPITAL": 3031.9,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT"
+  }
+ },
+ "R1_S50": {
+  "title": "R1_S50",
+  "settings": {
+   "ACTIVE_CAPITAL": 2756.3,
+   "RESERVE_CAPITAL": 2756.3,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT"
+  }
+ },
+ "R1_S60": {
+  "title": "R1_S60",
+  "settings": {
+   "ACTIVE_CAPITAL": 3307.6,
+   "RESERVE_CAPITAL": 2205.0,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT"
+  }
+ },
+ "R1_TS20": {
+  "title": "R1_TS20",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "TOP_SHIFT": 0.2
+  }
+ },
+ "R1_TS40": {
+  "title": "R1_TS40",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "TOP_SHIFT": 0.4
+  }
+ },
+ "R1_TSL8": {
+  "title": "R1_TSL8",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "TOP_SHIFT_LAYERS": 8
+  }
+ },
+ "R1_TSL14": {
+  "title": "R1_TSL14",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "TOP_SHIFT_LAYERS": 14
+  }
+ },
+ "R1_ST10": {
+  "title": "R1_ST10",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "STEP_MIN_PERCENT": 0.1
+  }
+ },
+ "R1_ST15": {
+  "title": "R1_ST15",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "STEP_MIN_PERCENT": 0.15
+  }
+ },
+ "R1_ST20": {
+  "title": "R1_ST20",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "STEP_MIN_PERCENT": 0.2
+  }
+ },
+ "R1_TIER2": {
+  "title": "R1_TIER2",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "BOTTOM_TIER2": true
+  }
  }
 }
