@@ -1892,5 +1892,70 @@
    "AVG_EXIT_FAR": 2.0,
    "AVG_EXIT_MIN": 5
   }
+ },
+ "TS30": {
+  "title": "TS30",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "TOP_SHIFT": 0.3
+  }
+ },
+ "TS50": {
+  "title": "TS50",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "TOP_SHIFT": 0.5
+  }
+ },
+ "TS30M": {
+  "title": "TS30M",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "TOP_SHIFT": 0.3,
+   "LAYERS_MIN": 20,
+   "LAYERS_MAX": 30,
+   "LONG_GUARD_LAYERS": 24
+  }
+ },
+ "TS50M": {
+  "title": "TS50M",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "TOP_SHIFT": 0.5,
+   "LAYERS_MIN": 20,
+   "LAYERS_MAX": 30,
+   "LONG_GUARD_LAYERS": 24
+  }
+ },
+ "TS50MNB": {
+  "title": "TS50MNB",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "TOP_SHIFT": 0.5,
+   "RANGE_BOOST_ENABLED": false,
+   "LAYERS_MIN": 20,
+   "LAYERS_MAX": 30,
+   "LONG_GUARD_LAYERS": 24
+  }
  }
 }

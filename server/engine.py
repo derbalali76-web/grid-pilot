@@ -1006,6 +1006,20 @@ class Engine:
 
     def grid_buy_value(self, t):
         base = self.order_value("GRID")
+        shift = D(str(getattr(self.s, "TOP_SHIFT", 0) or 0))
+        if shift > 0:
+            # تكبير أعلى N طبقات من مال أسفل N طبقات؛ لا تكبير جديد ما دامت N طبقات مكبّرة عالقة (لا تكبير ثانٍ بعد النزول)
+            n = int(getattr(self.s, "TOP_SHIFT_LAYERS", 10) or 10)
+            rank = self._near_rank(t)
+            free = sum(1 for x in self.trades if x.kind == "GRID" and not x.stuck and x.status in (BUY_OPEN, BUY_PENDING))
+            held = sum(1 for x in self.slots("GRID") if x.status == SELL_OPEN and getattr(x, "top_boost", False))
+            if rank < n and held < n:
+                t.top_boost = True
+                return base * (ONE + shift)
+            t.top_boost = False
+            if rank >= max(n, free - n):
+                return base * (ONE - shift)
+            return base
         if self.boost_mult > ONE and self._near_rank(t) < max(1, int(getattr(self.s, "RANGE_BOOST_LAYERS", 5) or 5)):
             m = self.boost_mult
             if getattr(self.s, "BOOST_FILL_FADE", False):
@@ -1108,7 +1122,8 @@ class Engine:
             return False          # تهدئة بعد رفض لنقص الرصيد: لا نُغرق Binance بالمحاولات
         if not self.can_buy_trade(t):
             return False
-        if t.kind == "GRID" and not t.fragment and (self.boost_mult > ONE or t.order_value > self.order_value("GRID")):
+        if t.kind == "GRID" and not t.fragment and (self.boost_mult > ONE or t.order_value > self.order_value("GRID")
+                                                   or getattr(self.s, "TOP_SHIFT", 0)):
             t.order_value = self.grid_buy_value(t)
         f = self.f
         if not getattr(self.ex, "paper", False):
