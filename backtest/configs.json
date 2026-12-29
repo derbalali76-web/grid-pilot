@@ -1957,5 +1957,28 @@
    "LAYERS_MAX": 30,
    "LONG_GUARD_LAYERS": 24
   }
+ },
+ "TSB": {
+  "title": "TSB",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "TOP_SHIFT_PLUS_BOOST": true
+  }
+ },
+ "TSB25": {
+  "title": "TSB25",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "TOP_SHIFT_PLUS_BOOST": true,
+   "RANGE_BOOST_MAX": 2.5
+  }
  }
 }

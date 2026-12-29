@@ -1016,7 +1016,16 @@ class Engine:
             held = sum(1 for x in self.slots("GRID") if x.status == SELL_OPEN and getattr(x, "top_boost", False))
             if rank < n and held < n:
                 t.top_boost = True
-                return base * (ONE + shift)
+                v = base * (ONE + shift)
+                if getattr(self.s, "TOP_SHIFT_PLUS_BOOST", False) and self.boost_mult > ONE \
+                        and rank < max(1, int(getattr(self.s, "RANGE_BOOST_LAYERS", 5) or 5)):
+                    m = self.boost_mult           # تكبير العرضي من الاحتياط فوق تكبير الشبكات السفلية
+                    if getattr(self.s, "BOOST_FILL_FADE", False):
+                        f, a, b = self.grid_fill(), D(str(getattr(self.s, "FADE_FROM", 0.25))), D(str(getattr(self.s, "FADE_TO", 0.6)))
+                        fade = min(ONE, max(ZERO, (b - f) / (b - a))) if b > a else ONE
+                        m = ONE + (m - ONE) * fade
+                    v = v * m
+                return v
             t.top_boost = False
             if rank >= max(n, free - n):
                 return base * (ONE - shift)
