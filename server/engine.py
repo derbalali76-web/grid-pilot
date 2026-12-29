@@ -786,6 +786,11 @@ class Engine:
                 self.smart_f = f
                 lo_n, hi_n = int(getattr(self.s, "LAYERS_MIN", 8)), int(getattr(self.s, "LAYERS_MAX", 30))
                 n = int((D(lo_n) + D(hi_n - lo_n) * f).to_integral_value())
+                free_min = int(getattr(self.s, "LAYERS_FREE_MIN", 0) or 0)
+                if free_min > 0:
+                    # الطبقات العالقة لا تُحسب على حساب الشبكة: يبقى دائماً free_min طبقة حرة قرب السعر
+                    filled = sum(1 for t in self.slots("GRID") if t.status == SELL_OPEN)
+                    n = min(hi_n + free_min, max(n, filled + free_min))
                 if getattr(self.s, "LONG_GUARD", False) and self.long_down():
                     # هبوط طويل المدى (السعر تحت متوسط أسبوع): لا تقليص للطبقات حتى في الهدوء
                     n = max(n, int(getattr(self.s, "LONG_GUARD_LAYERS", 20)))

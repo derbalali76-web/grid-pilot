@@ -1810,5 +1810,50 @@
    "LONG_GUARD_LAYERS": 34,
    "BOTTOM_LAYERS": 17
   }
+ },
+ "FR6": {
+  "title": "FR6",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "LAYERS_FREE_MIN": 6
+  }
+ },
+ "FR8": {
+  "title": "FR8",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "LAYERS_FREE_MIN": 8
+  }
+ },
+ "FR10": {
+  "title": "FR10",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "LAYERS_FREE_MIN": 10
+  }
+ },
+ "FR8NB": {
+  "title": "FR8NB",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "LAYERS_FREE_MIN": 8,
+   "RANGE_BOOST_ENABLED": false
+  }
  }
 }
