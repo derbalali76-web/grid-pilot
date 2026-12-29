@@ -2546,9 +2546,18 @@ class Engine:
         lent = float(max(ZERO, (self.boost_mult - ONE)) * base * D(max(1, int(getattr(self.s, "RANGE_BOOST_LAYERS", 5) or 5))))
         own = float(self.reserve_in_use)
         res = float(D(self.s.RESERVE_CAPITAL))
+        mult, src, shifted = float(self.boost_mult), "reserve", 0.0
+        shift = D(str(getattr(self.s, "TOP_SHIFT", 0) or 0))
+        if shift > 0 and not getattr(self.s, "TOP_SHIFT_PLUS_BOOST", False):
+            # التكبير الآن من الشبكات السفلية لا من الاحتياط
+            n = int(getattr(self.s, "TOP_SHIFT_LAYERS", 10) or 10)
+            held = sum(1 for x in self.slots("GRID") if x.status == SELL_OPEN and getattr(x, "top_boost", False))
+            active = held < n
+            mult, src, lent = (float(ONE + shift) if active else 1.0), "bottom", 0.0
+            shifted = float(shift * base * D(n)) if active else 0.0
         return {"state": state, "er": er, "sigma": float(self.regime.get("atr_pct", 0) or 0),
-                "step": float(self.step_pct("GRID") * 100), "sell": float(self.sell_pct("GRID") * 100), "mult": float(self.boost_mult),
-                "lent": lent, "own": own, "free": max(0.0, res - lent - own)}
+                "step": float(self.step_pct("GRID") * 100), "sell": float(self.sell_pct("GRID") * 100), "mult": mult,
+                "src": src, "shifted": shifted, "lent": lent, "own": own, "free": max(0.0, res - lent - own)}
 
     def roll_day(self):
         key = str(int(time.time() // 86400))  # يوم UTC
