@@ -2010,5 +2010,45 @@
    "FILL_DOUBLE": 0.2,
    "BT_PROFIT_MODE": "COLLECT"
   }
+ },
+ "K10": {
+  "title": "K10",
+  "settings": {
+   "ACTIVE_CAPITAL": 5600.0,
+   "RESERVE_CAPITAL": 4400.0,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT"
+  }
+ },
+ "K14": {
+  "title": "K14",
+  "settings": {
+   "ACTIVE_CAPITAL": 5600.0,
+   "RESERVE_CAPITAL": 4400.0,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "LAYERS_MIN": 28,
+   "LAYERS_MAX": 42,
+   "LONG_GUARD_LAYERS": 34,
+   "BOTTOM_LAYERS": 14,
+   "TOP_SHIFT_LAYERS": 14
+  }
+ },
+ "K17": {
+  "title": "K17",
+  "settings": {
+   "ACTIVE_CAPITAL": 5600.0,
+   "RESERVE_CAPITAL": 4400.0,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "LAYERS_MIN": 34,
+   "LAYERS_MAX": 51,
+   "LONG_GUARD_LAYERS": 41,
+   "BOTTOM_LAYERS": 17,
+   "TOP_SHIFT_LAYERS": 17
+  }
  }
 }
