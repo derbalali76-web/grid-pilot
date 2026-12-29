@@ -105,11 +105,18 @@ class SimClock:
         return _real_time.strftime(*a)
 
 
+# دقة السعر وحجم الكمية لكل عملة (كما في Binance تقريباً)
+FILTERS = {"BTC": ("0.01", "0.00001"), "ETH": ("0.01", "0.0001"), "SOL": ("0.01", "0.001"),
+           "BNB": ("0.01", "0.001"), "XRP": ("0.0001", "0.1"), "DOGE": ("0.00001", "1"), "LINK": ("0.001", "0.01")}
+
+
 class FeedClient:
     """يحل محل Binance: يعطي السعر الحالي من البيانات التاريخية."""
 
-    def __init__(self, tick):
+    def __init__(self, tick, tick_str="0.01"):
         self.tick = tick
+        self.tick_str = tick_str
+        self.dec = max(0, len(tick_str.split(".")[1]) if "." in tick_str else 0)
         self.price = 0.0
         self.daily, self.cur_day, self.last_close = [], None, 0.0
         self.lot = "0.001"
@@ -117,7 +124,7 @@ class FeedClient:
 
     def get_symbol_info(self, symbol):
         return {"baseAsset": "SOL", "quoteAsset": "USD", "orderTypes": ["LIMIT", "LIMIT_MAKER"],
-                "filters": [{"filterType": "PRICE_FILTER", "tickSize": "0.01"},
+                "filters": [{"filterType": "PRICE_FILTER", "tickSize": self.tick_str},
                             {"filterType": "LOT_SIZE", "stepSize": self.lot, "minQty": self.lot},
                             {"filterType": "NOTIONAL", "minNotional": "5"}]}
 
@@ -149,8 +156,8 @@ class FeedClient:
         return rows + [[0, 0, 0, 0, f"{self.last_close:.4f}"]]  # الأخيرة = يوم غير مكتمل
 
     def get_orderbook_ticker(self, symbol):
-        p = round(self.price, 2)
-        return {"bidPrice": f"{p:.2f}", "askPrice": f"{p + self.tick:.2f}"}
+        p = round(self.price, self.dec)
+        return {"bidPrice": f"{p:.{self.dec}f}", "askPrice": f"{p + self.tick:.{self.dec}f}"}
 
 
 def make_settings(overrides):
@@ -171,8 +178,10 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
     clock = SimClock()
     E.time = clock  # ساعة المحاكاة داخل المحرك
     S = make_settings(cfg.get("settings", {}))
-    feed = FeedClient(0.01)
-    feed.lot = cfg.get("lot", "0.00001" if cfg.get("symbol", "").startswith("BTC") else "0.001")
+    base = next((k for k in FILTERS if cfg.get("symbol", "").startswith(k)), "SOL")
+    tick_s, lot_s = FILTERS[base]
+    feed = FeedClient(float(tick_s), tick_s)
+    feed.lot = cfg.get("lot", lot_s)
     for ts, o, h, l, c in warmup:  # بيانات ما قبل البداية لحساب المتوسطات
         feed.observe(ts, c, h, l)
     grid_cap = float(S.ACTIVE_CAPITAL) + float(S.RESERVE_CAPITAL)
