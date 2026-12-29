@@ -2228,6 +2228,7 @@ class Engine:
                 self.trail("GRID")
         self.place_pending()
         self.manage_sell_grid(mid)
+        self.manage_avg_exit()
         self.manage_upbelt()
         self._record_history(mid)
 
@@ -2557,6 +2558,32 @@ class Engine:
                     self.notify("success", "ملخص الأسبوع",
                                 f"ربح {tot:.2f}$ في {len(week)} أيام • متوسط {tot / len(week):.2f}$ يومياً • أفضل يوم {best[1]:.2f}$", True)
             self.day_key, self.day_start_realized, self.day_start_cycles = key, self.realized, self.cycles
+
+    def manage_avg_exit(self):
+        """البيع على المتوسط (اختياري): الصفقات العالقة البعيدة تُباع عند متوسط شرائها + فارق البيع،
+        بدل هدف كل صفقة. الأهداف تُخفض فقط ولا تُرفع. مطفأ افتراضياً."""
+        if not getattr(self.s, "AVG_EXIT", False):
+            return
+        now = time.time()
+        if now - getattr(self, "_avg_exit_at", 0) < float(getattr(self.s, "AVG_EXIT_SEC", 600)):
+            return
+        self._avg_exit_at = now
+        bid = self.bid
+        far = D(str(getattr(self.s, "AVG_EXIT_FAR", 2.0))) / HUNDRED
+        group = [t for t in self.slots("GRID") if t.status == SELL_OPEN and t.qty > 0 and t.sell_price > bid * (ONE + far)]
+        if len(group) < int(getattr(self.s, "AVG_EXIT_MIN", 3)):
+            return
+        qty = sum(t.qty for t in group)
+        avg = sum(t.buy_price * t.qty for t in group) / qty
+        tgt = ceil_step(avg * (ONE + self.sell_pct("GRID")), self.f.tick)
+        if tgt <= ceil_step(self.ask * (ONE + self.sell_pct("GRID")), self.f.tick):
+            return
+        for t in group:
+            if t.sell_price > tgt + self.f.tick:
+                if self._cancel(t) != "CANCELED":
+                    continue
+                t.sell_price = tgt
+                self.place_sell(t)
 
     def manage_upbelt(self):
         """الحزام العلوي — وضع SHADOW فقط حالياً: نموذج حسابي على الأسعار الحية، لا يضع أي أمر."""

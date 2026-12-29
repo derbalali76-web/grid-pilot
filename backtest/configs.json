@@ -1855,5 +1855,42 @@
    "LAYERS_FREE_MIN": 8,
    "RANGE_BOOST_ENABLED": false
   }
+ },
+ "AE2": {
+  "title": "AE2",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "AVG_EXIT": true,
+   "AVG_EXIT_FAR": 2.0
+  }
+ },
+ "AE4": {
+  "title": "AE4",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "AVG_EXIT": true,
+   "AVG_EXIT_FAR": 4.0
+  }
+ },
+ "AE2M5": {
+  "title": "AE2M5",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "AVG_EXIT": true,
+   "AVG_EXIT_FAR": 2.0,
+   "AVG_EXIT_MIN": 5
+  }
  }
 }
