@@ -36,7 +36,7 @@ import accum  # noqa: E402  تجربة التجميع الذكي (اختبار �
 
 logging.getLogger("engine").setLevel(logging.ERROR)
 
-DATA_URL = "https://data.binance.vision/data/spot/monthly/klines/{s}/1m/{s}-1m-{m}.zip"
+DATA_URL = "https://data.binance.vision/data/spot/monthly/klines/{s}/{i}/{s}-{i}-{m}.zip"
 CACHE = os.path.join(HERE, ".cache")
 
 
@@ -53,11 +53,11 @@ def months(start, end):
             y, m = y + 1, 1
 
 
-def load_month(symbol, month):
+def load_month(symbol, month, interval="1m"):
     os.makedirs(CACHE, exist_ok=True)
-    path = os.path.join(CACHE, f"{symbol}-1m-{month}.zip")
+    path = os.path.join(CACHE, f"{symbol}-{interval}-{month}.zip")
     if not os.path.exists(path):
-        url = DATA_URL.format(s=symbol, m=month)
+        url = DATA_URL.format(s=symbol, m=month, i=interval)
         print(f"  downloading {url}", flush=True)
         try:
             with urllib.request.urlopen(url, timeout=120) as r:
@@ -175,7 +175,7 @@ def make_settings(overrides):
 # ----------------------------------------------------------------------
 # التشغيل
 # ----------------------------------------------------------------------
-def run(cfg_name, cfg, candles, label="", warmup=()):
+def run(cfg_name, cfg, candles, label="", warmup=(), sec=False):
     clock = SimClock()
     E.time = clock  # ساعة المحاكاة داخل المحرك
     S = make_settings(cfg.get("settings", {}))
@@ -226,7 +226,7 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
 
     for ts, o, h, l, c in candles:
         feed.observe(ts, c, h, l)
-        path = (l, h, c) if c >= o else (h, l, c)
+        path = (c,) if sec else ((l, h, c) if c >= o else (h, l, c))
         if not started:
             clock.now = ts
             feed.price = o
@@ -235,7 +235,7 @@ def run(cfg_name, cfg, candles, label="", warmup=()):
             eng.control = E.RUNNING
             started = True
         for i, p in enumerate(path):
-            clock.now = ts + 15 * (i + 1)
+            clock.now = ts + (1 if sec else 15 * (i + 1))
             feed.price = p
             eng.step()
             if acc:
@@ -328,6 +328,7 @@ def main():
     ap.add_argument("--csv", help="ملف شموع محلي بدل التحميل")
     ap.add_argument("--warmup-months", type=int, default=4)
     ap.add_argument("--out", default=os.path.join(HERE, "out"))
+    ap.add_argument("--interval", default="1m", help="1m أو 1s (بيانات الثواني: كل التذبذبات الصغيرة)")
     a = ap.parse_args()
 
     cfgs = json.load(open(a.configs, encoding="utf-8"))
@@ -336,7 +337,7 @@ def main():
     if a.csv:
         candles = load_csv(a.csv)
     else:
-        candles = (row for m in months(a.start, a.end) for row in load_month(a.symbol, m))
+        candles = (row for m in months(a.start, a.end) for row in load_month(a.symbol, m, a.interval))
         y, mo = map(int, a.start.split("-"))
         ws = []
         for _ in range(a.warmup_months):  # أشهر قبل البداية لحساب المتوسط المتحرك
@@ -346,7 +347,7 @@ def main():
             ws.insert(0, f"{y:04d}-{mo:02d}")
         warmup = (row for m in ws for row in load_month(a.symbol, m))
     print(f"Running config {a.config}: {cfg.get('title')}", flush=True)
-    res = run(a.config, cfg, candles, warmup=warmup)
+    res = run(a.config, cfg, candles, warmup=warmup, sec=(a.interval == "1s"))
     res.update({"symbol": a.symbol, "period": f"{a.start} → {a.end}" if not a.csv else a.csv})
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, f"result_{a.config}.json"), "w", encoding="utf-8") as fh:

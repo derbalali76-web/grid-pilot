@@ -6,6 +6,7 @@ on:
       start: { description: "Start month (YYYY-MM)", default: "2025-01" }
       end:   { description: "End month (YYYY-MM)",   default: "2026-11" }
       symbol: { description: "Price source symbol", default: "SOLUSDT" }
+      interval: { description: "Candle interval (1m or 1s)", default: "1m" }
       configs: { description: "Configs JSON list", default: '["S","T","U","V","W","X"]' }
   push:
     branches: [main]
@@ -33,7 +34,8 @@ jobs:
         run: |
           python backtest/backtest.py --config ${{ matrix.config }} \
             --symbol ${{ inputs.symbol || 'SOLUSDT' }} \
-            --start ${{ inputs.start || '2025-01' }} --end ${{ inputs.end || '2026-11' }}
+            --start ${{ inputs.start || '2025-01' }} --end ${{ inputs.end || '2026-11' }} \
+            --interval ${{ inputs.interval || '1m' }}
       - uses: actions/upload-artifact@v4
         with:
           name: result-${{ matrix.config }}

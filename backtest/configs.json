@@ -2332,5 +2332,49 @@
    "BOTTOM_LAYERS": 17,
    "TOP_SHIFT_LAYERS": 17
   }
+ },
+ "SC10K": {
+  "title": "sc",
+  "settings": {
+   "ACTIVE_CAPITAL": 5600.0,
+   "RESERVE_CAPITAL": 4400.0,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "STEP_MIN_PERCENT": 0.2
+  }
+ },
+ "S1_12": {
+  "title": "S1_12",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "STEP_MIN_PERCENT": 0.12
+  }
+ },
+ "S1_15": {
+  "title": "S1_15",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "STEP_MIN_PERCENT": 0.15
+  }
+ },
+ "S1_20": {
+  "title": "S1_20",
+  "settings": {
+   "ACTIVE_CAPITAL": 3300.0,
+   "RESERVE_CAPITAL": 2212.6,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "STEP_MIN_PERCENT": 0.2
+  }
  }
 }
