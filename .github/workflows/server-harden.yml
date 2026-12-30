@@ -1,0 +1,24 @@
+name: Server hardening
+on:
+  workflow_dispatch:
+jobs:
+  harden:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install sshpass
+        run: sudo apt-get install -y -qq sshpass >/dev/null
+      - name: Harden (fail2ban + ssh limits)
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          SSHPASS: ${{ secrets.SERVER_PASSWORD }}
+        run: |
+          O="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20"
+          sshpass -e ssh $O root@$HOST bash -s < .github/scripts/harden.sh
+      - name: Verify login still works
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          SSHPASS: ${{ secrets.SERVER_PASSWORD }}
+        run: |
+          O="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20"
+          sshpass -e ssh $O root@$HOST 'echo LOGIN_OK; systemctl is-active gridbot gridbot-manager'
