@@ -20,7 +20,7 @@ from decimal import Decimal as D
 
 log = logging.getLogger("subscriber")
 FILE = "sub_profit.json"
-HOLD = D("0.10")
+HOLD = D("0")       # لا حجز من الأرباح: الأجرة صارت ثابتة 20$
 TRADE_SHARE = D("0.56")
 MODES = ("AUTO", "CUSTOM", "GAP", "COLLECT")
 MIN_APPLY = D("1")          # لا نوزع أقل من 1$ (يتجمع)

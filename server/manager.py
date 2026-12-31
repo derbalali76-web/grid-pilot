@@ -35,11 +35,12 @@ KEY_FILE = os.path.join(ROOT, "manager", "server_rsa.pem")
 CRED = os.getenv("FIREBASE_CREDENTIALS", os.path.join(CODE_DIR, "firebase-key.json"))
 OWNER_UID = os.getenv("OWNER_UID", "gSK9pjkc0AfnQzzmy8LH6NqwHj43")
 MAX_SUBSCRIBERS = int(os.getenv("MAX_SUBSCRIBERS", "10"))
-MIN_CAPITAL = float(os.getenv("MIN_CAPITAL", "500"))
+MIN_CAPITAL = float(os.getenv("MIN_CAPITAL", "4000"))
 TRADE_SHARE = 0.56          # قاعدتنا: 56% تداول / 44% احتياط
 UID_RE = re.compile(r"^[A-Za-z0-9]{10,40}$")
 # الاشتراك
-FEE_RATE = 0.10              # 10% من الأرباح المحققة
+FEE_RATE = 0.0               # أُلغيت النسبة من الأرباح (ديسمبر 2026)
+FEE_FLAT = 20.0              # أجرة ثابتة 20$ كل 30 يوماً بعد الشهر المجاني
 CARRY_UNDER = 1.0            # أقل من 1$ يُرحّل للشهر التالي
 PERIOD_DAYS = 30
 GRACE_DAYS = 3
@@ -233,7 +234,7 @@ class Manager:
         self.db.collection("public").document("server").set({
             "pubkey": base64.b64encode(pub).decode(), "ip": server_ip(),
             "min_capital": MIN_CAPITAL, "trade_share": TRADE_SHARE, "pay_id": OWNER_BINANCE_ID,
-            "fee_rate": FEE_RATE, "carry_under": CARRY_UNDER, "grace_days": GRACE_DAYS,
+            "fee_rate": FEE_RATE, "fee_flat": FEE_FLAT, "carry_under": CARRY_UNDER, "grace_days": GRACE_DAYS,
             "updated_at": firestore.SERVER_TIMESTAMP})
         log.info("Public key + IP published (%s)", server_ip())
 
@@ -469,7 +470,7 @@ class Manager:
                     note = "انتهى الشهر المجاني"
                     fee = 0.0
                 else:
-                    fee = round(profit * FEE_RATE, 2) + float(b.get("carry", 0))
+                    fee = round(FEE_FLAT + profit * FEE_RATE, 2) + float(b.get("carry", 0))
                     note = ""
                 b.update({"start_ms": t, "start_realized": real, "next_at": t + PERIOD_DAYS * DAY_MS, "carry": 0.0})
                 if fee > 0:
@@ -486,7 +487,7 @@ class Manager:
                         bill = {"id": t, "profit": round(profit, 2), "fee": round(fee, 2), "credit_in": round(credit, 2),
                                 "due": due, "paid": 0.0, "deadline": t + GRACE_DAYS * DAY_MS, "status": "open"}
                         upd["bill"] = bill
-                        self.notify(uid, "🔔 حان وقت التجديد", f"أرباحك {profit:.2f}$ — الاشتراك {due:.2f} USDT. مهلة {GRACE_DAYS} أيام.")
+                        self.notify(uid, "🔔 حان وقت التجديد", f"الاشتراك الشهري {due:.2f} USDT. مهلة {GRACE_DAYS} أيام.")
                 upd["billing"] = b
                 if note:
                     upd["bill_note"] = note
