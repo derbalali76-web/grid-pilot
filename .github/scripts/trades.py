@@ -16,3 +16,11 @@ h = d.get('history') or []
 if h: print('HIST0', h[0] if not isinstance(h[0], dict) else {k: h[0][k] for k in list(h[0])[:6]}, 'len', len(h))
 dl = d.get('daily_log') or []
 print('DAILY', dl[-10:] if isinstance(dl, list) else dl)
+try:
+    so = json.load(open('/opt/gridbot/server/settings_override.json'))
+    print('CAP', {k: so.get(k) for k in ('ACTIVE_CAPITAL', 'RESERVE_CAPITAL')})
+except Exception as e:
+    print('CAP err', e)
+from collections import Counter
+print('KINDS', Counter((t['kind'], t['status']) for t in d['trades']))
+print('FUND', {k: d.get(k) for k in ('fund', 'capital_bonus', 'fund_withdrawn')})
