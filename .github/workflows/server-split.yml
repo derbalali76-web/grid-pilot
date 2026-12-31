@@ -1,0 +1,21 @@
+name: Server capital split
+on:
+  workflow_dispatch:
+    inputs:
+      share: { description: "Trade share (0-1)", default: "0.75" }
+jobs:
+  split:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -qq sshpass >/dev/null
+      - name: Set split
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          SSHPASS: ${{ secrets.SERVER_PASSWORD }}
+          SHARE: ${{ inputs.share }}
+        run: |
+          O="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20"
+          sshpass -e ssh $O root@$HOST "cd /opt/gridbot/server && SHARE=$SHARE /opt/gridbot/venv/bin/python -" < .github/scripts/set_split.py
+          sleep 20
+          sshpass -e ssh $O root@$HOST "journalctl -u gridbot --since '-2 min' --no-pager | grep -E 'Settings updated|ERROR' | tail -5; python3 -c \"import json;d=json.load(open('/opt/gridbot/server/settings_override.json'));print('FILE',d['ACTIVE_CAPITAL'],d['RESERVE_CAPITAL'])\""
