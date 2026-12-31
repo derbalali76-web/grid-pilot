@@ -1623,7 +1623,8 @@ async function paySheet() {
     ${held > 0 ? `<div style="font-size:12.5px;color:#7aa7ff;margin-bottom:6px">🔒 لديك $${nf(held)} محجوزة في حسابك (FDUSD) — يمكنك الدفع بها مباشرة.</div>` : ""}
     <div class="obx"><div class="rw"><span>المبلغ: <b class="num">${nf(left)}</b></span><button class="btn ghost" id="cpAmt" style="flex:none;width:auto;padding:4px 10px;font-size:12px">نسخ</button></div></div>
     <div class="obx"><div class="rw"><span>إلى معرّف Binance: <b class="num">${esc(pub.pay_id || "—")}</b></span><button class="btn ghost" id="cpId" style="flex:none;width:auto;padding:4px 10px;font-size:12px">نسخ</button></div></div>
-    <div class="muted" style="font-size:12px;line-height:1.8">في بايننس: Pay ← إرسال ← الصق المعرّف والمبلغ (USDT أو FDUSD). ادفع من حسابك المسجّل (<span class="num">${esc(d.binance_id || "")}</span>) ويتجدد اشتراكك تلقائياً خلال دقائق. إن دفعت أكثر، تُحفظ الزيادة رصيداً لك.</div>
+    <div class="muted" style="font-size:12px;line-height:1.8">في بايننس: Pay ← إرسال ← الصق المعرّف والمبلغ (USDT أو FDUSD). ادفع من حسابك المسجّل (<span class="num">${esc(d.binance_id || "")}</span>) ويتجدد اشتراكك تلقائياً خلال دقائق.</div>
+    <div style="font-size:12.5px;color:var(--gold2);margin-top:6px;line-height:1.8">⚠️ أرسل <b class="num">${nf(left)}</b> بالضبط في دفعة واحدة — أي مبلغ آخر (أكثر أو أقل) لا يُحسب اشتراكاً.</div>
     <div class="row" style="margin-top:12px;gap:8px"><button class="btn primary" style="flex:2" id="opBn">انسخ المعرّف وافتح بايننس</button><button class="btn ghost" style="flex:1" id="mNo">لاحقاً</button></div></div></div>`;
   const close = () => root.innerHTML = "";
   $(".modal-bg").onclick = e => { if (e.target.classList.contains("modal-bg")) close(); };
