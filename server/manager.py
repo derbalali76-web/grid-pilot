@@ -546,24 +546,18 @@ class Manager:
             if not doc:
                 continue
             uid, d = doc.id, doc.to_dict() or {}
-            bill, b = dict(d.get("bill") or {}), dict(d.get("billing") or {})
+            bill = dict(d.get("bill") or {})
+            # المبلغ الدقيق فقط (20 بالضبط) وأثناء فاتورة مفتوحة؛ أي تحويل آخر بينكما يُتجاهل تماماً
+            if bill.get("status") != "open" or abs(amt - float(bill.get("due", 0))) > 0.005:
+                log.info("Ignored transfer %.2f from %s (not an exact subscription payment)", amt, uid)
+                continue
             upd = {"payments": firestore.ArrayUnion([{"id": tid, "amount": amt, "at": int(tx.get("transactionTime") or now_ms())}])}
-            if bill.get("status") == "open":
-                bill["paid"] = round(float(bill.get("paid", 0)) + amt, 2)
-                if bill["paid"] >= bill["due"] - 0.009:
-                    over = round(bill["paid"] - bill["due"], 2)
-                    bill["status"] = "paid"
-                    b["credit"] = round(float(b.get("credit", 0)) + over, 2)
-                    upd["billing"] = b
-                    if d.get("status") == "paused" and d.get("pause_reason") == "unpaid":
-                        upd.update({"status": "approved", "pause_reason": firestore.DELETE_FIELD})
-                    self.notify(uid, "✅ تم تجديد اشتراكك", f"وصلت {amt:.2f} — شكراً لك" + (f" • رصيدك {b['credit']:.2f}$" if b["credit"] else ""), "success")
-                else:
-                    self.notify(uid, "وصلت دفعة جزئية", f"وصل {amt:.2f} — الباقي {bill['due'] - bill['paid']:.2f} USDT")
-                upd["bill"] = bill
-            else:
-                b["credit"] = round(float(b.get("credit", 0)) + amt, 2)
-                upd["billing"] = b
+            bill["paid"] = round(amt, 2)
+            bill["status"] = "paid"
+            if d.get("status") == "paused" and d.get("pause_reason") == "unpaid":
+                upd.update({"status": "approved", "pause_reason": firestore.DELETE_FIELD})
+            self.notify(uid, "✅ تم تجديد اشتراكك", f"وصلت {amt:.2f} — شكراً لك", "success")
+            upd["bill"] = bill
             doc.reference.set(upd, merge=True)
             # الدفعة تُنقص المحجوز في بوته
             self.db.collection("bots").document(uid).collection("commands").add(
