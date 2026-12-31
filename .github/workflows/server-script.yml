@@ -1,0 +1,17 @@
+name: Server read-only script
+on:
+  workflow_dispatch:
+    inputs:
+      script: { description: "script in .github/scripts", default: "paycheck.py" }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -qq sshpass >/dev/null
+      - env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          SSHPASS: ${{ secrets.SERVER_PASSWORD }}
+        run: |
+          O="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20"
+          sshpass -e ssh $O root@$HOST "set -a; [ -f /opt/gridbot/manager/pay.env ] && . /opt/gridbot/manager/pay.env; set +a; cd /opt/gridbot/server && /opt/gridbot/venv/bin/python -" < .github/scripts/${{ inputs.script }}
