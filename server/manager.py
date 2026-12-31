@@ -178,7 +178,29 @@ def usdt_to_fdusd(c, amount):
     flt = {f["filterType"]: f for f in info["filters"]}
     step, tick = D(flt["LOT_SIZE"]["stepSize"]), D(flt["PRICE_FILTER"]["tickSize"])
     got, want = D(0), D(str(amount))
+    try:                                   # أوامر تحويل قديمة معلّقة من محاولة سابقة
+        for o in c.get_open_orders(symbol=sym):
+            c.cancel_order(symbol=sym, orderId=o["orderId"])
+    except Exception:
+        pass
     for attempt in range(12):
+        if attempt >= 3:                   # أمر الانتظار لم يُنفّذ (طابور طويل): نكمل بأمر سوق
+            usdt = D(str(free_bal(c, "USDT")))
+            ask = D(c.get_orderbook_ticker(symbol=sym)["askPrice"])
+            quote = (min((want - got) * ask, usdt * D("0.999")) / tick).to_integral_value(rounding=ROUND_DOWN) * tick
+            if quote < D("5"):
+                break
+            try:
+                o = c.create_order(symbol=sym, side="BUY", type="MARKET", quoteOrderQty=str(quote))
+                got += D(o["executedQty"])
+                log.info("Market convert %s USDT → %s FDUSD", quote, o["executedQty"])
+            except Exception as e:
+                log.warning("market convert failed: %s", e)
+                time.sleep(5)
+                continue
+            if got >= want * D("0.995") or D(str(free_bal(c, "USDT"))) < D("6"):
+                break
+            continue
         left = want - got
         bid = D(c.get_orderbook_ticker(symbol=sym)["bidPrice"])
         usdt = D(str(free_bal(c, "USDT")))
@@ -206,6 +228,8 @@ def usdt_to_fdusd(c, amount):
         got += D(st["executedQty"])
         if got >= want * D("0.995"):
             break
+        if attempt == 2 and got == 0:
+            continue
     return float(got)
 
 
