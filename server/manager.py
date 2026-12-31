@@ -300,7 +300,7 @@ class Manager:
         c_file = os.path.join(d, "control.json")
         if not os.path.exists(c_file):
             with open(c_file, "w") as fh:
-                json.dump({"state": "running", "dry_run": False}, fh)
+                json.dump({"state": "RUNNING", "dry_run": False}, fh)
         sh("chown", "-R", "gridbot:gridbot", d)
 
     def send_cmd(self, uid, typ):

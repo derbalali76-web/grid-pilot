@@ -165,6 +165,7 @@ class Supervisor:
         if os.path.exists(CONTROL_FILE):
             with open(CONTROL_FILE, encoding="utf-8") as fh:
                 self.ctl.update(json.load(fh))
+        self.ctl["state"] = str(self.ctl.get("state", E.STOPPED)).upper()   # "running" → "RUNNING"
         self.settings_ack = {"version": None, "errors": {}, "at": 0}
         self.cloud = None
         self.restored, self.last_backup = False, 0.0
