@@ -1373,6 +1373,35 @@ async function renderSignup() {
 const SUB_ST = {
   pending: ["🆕 طلب جديد", "var(--gold2)"], approved: ["🟢 يعمل", "var(--green)"], paused: ["⏸ موقوف مؤقتاً", "var(--gold2)"],
   rejected: ["✋ مرفوض", "var(--mute)"], removed: ["⛔ محذوف", "var(--mute)"]};
+function subPerf(uid) {
+  const v = (S.subLive || {})[uid]; if (!v) return null;
+  const daily = (v.daily || []).slice(), today = Math.floor(Date.now() / 86400000);
+  if (v.today_profit != null && !daily.some(x => x[0] === today)) daily.push([today, v.today_profit || 0, v.today_cycles || 0]);
+  const sum = f => daily.filter(f).reduce((a, x) => a + x[1], 0), cyc = f => daily.filter(f).reduce((a, x) => a + x[2], 0);
+  const wk = today - ((today + 5) % 7), t0 = new Date(), mStart = Math.floor(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth(), 1) / 86400000);
+  return {v, daily, today: sum(x => x[0] === today), week: sum(x => x[0] >= wk), month: sum(x => x[0] >= mStart),
+    cToday: cyc(x => x[0] === today), cWeek: cyc(x => x[0] >= wk), cMonth: cyc(x => x[0] >= mStart),
+    total: +v.realized || 0, cycles: +v.cycles || 0, unreal: +v.unrealized || 0, equity: +v.equity || 0, start: +v.start_equity || 0,
+    upd: v.updated_at?.toMillis ? v.updated_at.toMillis() : 0, ctl: v.control};
+}
+function subStats(uid) {
+  const box = $("#subStats"), P = subPerf(uid); if (!box) return;
+  if (!P) { box.innerHTML = `<div class="muted" style="font-size:12.5px;text-align:center">لا توجد بيانات من بوته بعد</div>`; return; }
+  const c = n => `<span class="num" style="color:${n >= 0 ? "var(--green)" : "var(--red)"}">${n >= 0 ? "+" : "−"}$${nf(Math.abs(n))}</span>`;
+  const R = 'style="display:flex;justify-content:space-between;gap:10px;align-items:center"';
+  const tile = (t, p, n) => `<div class="card" style="flex:1;margin:0;padding:9px;text-align:center"><div class="muted" style="font-size:11px">${t}</div><b style="font-size:16px">${c(p)}</b><div class="muted" style="font-size:10.5px">${n} دورة</div></div>`;
+  const days = P.daily.slice(-14).reverse();
+  box.innerHTML = `<div style="display:flex;gap:6px">${tile("اليوم", P.today, P.cToday)}${tile("هذا الأسبوع", P.week, P.cWeek)}${tile("هذا الشهر", P.month, P.cMonth)}</div>
+    <div class="card" style="margin:8px 0 0;padding:10px;font-size:12.5px;line-height:2">
+      <div ${R}><span>الربح المحقق منذ البداية</span><b>${c(P.total)}</b></div>
+      <div ${R}><span>عدد الدورات</span><b class="num">${P.cycles}</b></div>
+      <div ${R}><span>غير محقق (يتغير مع السعر)</span><b>${c(P.unreal)}</b></div>
+      <div ${R}><span>قيمة المحفظة الآن</span><b class="num">$${nf(P.equity)}</b></div>
+      <div ${R}><span>حالة البوت</span><b style="color:${P.ctl === "RUNNING" ? "var(--green)" : "var(--gold2)"}">${P.ctl === "RUNNING" ? "يعمل" : esc(P.ctl || "—")}</b></div>
+      ${P.upd ? `<div class="muted" style="font-size:11px">آخر تحديث ${new Date(P.upd).toLocaleTimeString("ar-DZ", {hour: "2-digit", minute: "2-digit"})}</div>` : ""}</div>
+    ${days.length ? `<div class="card" style="margin:8px 0 0;padding:8px 10px;font-size:12px"><div class="muted" style="margin-bottom:4px">آخر الأيام</div>
+      ${days.map(([d, p, n]) => `<div style="display:flex;justify-content:space-between;padding:3px 0;border-top:1px solid var(--line)"><span>${fmtDay(d)}</span><span><span class="muted num" style="font-size:11px">${n} دورة</span> &nbsp;${c(p)}</span></div>`).join("")}</div>` : ""}`;
+}
 function renderSubs() {
   const el = $("#tab-subs"); if (!S.isOwner) { el.innerHTML = ""; return; }
   const L = S.subs, reqs = L.filter(x => x.status === "pending"), act = L.filter(x => ["approved", "paused"].includes(x.status));
@@ -1381,6 +1410,7 @@ function renderSubs() {
     if (x.status === "approved" && !x.running) [lbl, col] = ["⏳ يبدأ…", "var(--gold2)"];
     const bl = billLine(x); if (bl.lbl) [lbl, col] = [bl.lbl, bl.col];
     return `<div class="card sbc" data-sub="${esc(x.uid)}"><div class="rw"><b>${esc(x.name || "—")}</b><span style="font-size:12px;color:${col}">${lbl}</span></div>
+      ${(() => { const P = subPerf(x.uid); return P ? `<div class="rw" style="margin-top:6px;font-size:12.5px"><span>💰 محقق <b class="num" style="color:${P.total >= 0 ? "var(--green)" : "var(--red)"}">$${nf(P.total)}</b> • <span class="num">${P.cycles}</span> دورة</span><span class="muted">اليوم <b class="num" style="color:var(--green)">$${nf(P.today)}</b></span></div>` : ""; })()}
       <div class="rw" style="margin-top:4px"><small>${bl.l1 || `رأس المال <span class="num">${money(+x.capital || 0)}</span>`}</small><small>${bl.l2 || `<span class="num">${esc(x.binance_id || "")}</span>`}</small></div>
       ${x.run_msg && !x.running && x.status === "approved" ? `<div style="font-size:12px;color:var(--red);margin-top:4px">${esc(x.run_msg)}</div>` : ""}</div>`; };
   const req = x => { const c = +x.capital || 0, a = c * TRADE_SHARE;
@@ -1399,7 +1429,7 @@ function renderSubs() {
     <div class="muted" style="font-size:12px;margin:-2px 0 8px;text-align:center">${act.length} مشترك نشط${reqs.length ? ` • ${reqs.length} طلب جديد` : ""}</div>
     ${reqs.map(req).join("")}${act.map(card).join("")}${rest.map(card).join("")}
     ${L.length ? "" : `<div class="card muted" style="text-align:center">لا يوجد مشتركون بعد. يسجّل المشترك من شاشة الدخول بزر "إنشاء حساب مشترك جديد".</div>`}
-    <div class="muted" style="font-size:11.5px;margin-top:4px">اضغط على أي مشترك لإيقافه مؤقتاً أو استئنافه أو حذفه.</div>`;
+    <div class="muted" style="font-size:11.5px;margin-top:4px">اضغط على أي مشترك لعرض أرباحه اليومية والأسبوعية والشهرية، أو لإيقافه أو حذفه.</div>`;
   el.querySelectorAll("[data-act]").forEach(b => b.onclick = e => { e.stopPropagation(); setSub(b.dataset.u, b.dataset.act); });
   el.querySelectorAll("[data-sub]").forEach(c => c.onclick = () => subSheet(S.subs.find(x => x.uid === c.dataset.sub)));
 }
@@ -1413,11 +1443,13 @@ function subSheet(x) {
   const root = $("#modalRoot"), btn = (st, t, cls = "ghost") => `<button class="btn ${cls}" style="width:100%;margin-top:8px" data-st="${st}">${t}</button>`;
   root.innerHTML = `<div class="modal-bg"><div class="modal"><h2>${esc(x.name || "—")}</h2>
     <p class="muted" style="font-size:13px">${esc(x.email || "")}<br>رأس المال <span class="num">${money(+x.capital || 0)}</span> • Binance <span class="num">${esc(x.binance_id || "")}</span></p>
+    <div id="subStats" style="margin-bottom:6px"></div>
     ${x.status === "approved" ? btn("paused", "⏸ إيقاف مؤقت (لا شراء جديد، البيع مستمر)") : ""}
     ${["paused", "rejected", "removed"].includes(x.status) ? btn("approved", "▶ استئناف / تشغيل", "primary") : ""}
     ${x.status !== "removed" ? btn("removed", "⛔ حذف (إلغاء كل أوامره وإيقاف بوته)") : ""}
     <button class="btn ghost" id="mNo" style="width:100%;margin-top:8px">إغلاق</button></div></div>`;
-  const close = () => root.innerHTML = "";
+  const close = () => { root.innerHTML = ""; S.subOpen = null; };
+  S.subOpen = x.uid; subStats(x.uid);
   $(".modal-bg").onclick = e => { if (e.target.classList.contains("modal-bg")) close(); };
   $("#mNo").onclick = close;
   root.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { close();
@@ -1482,7 +1514,7 @@ function billLine(x) {
   if (!x.running || !["approved", "paused"].includes(x.status)) return {};
   if (bl.trial) return {lbl: "🎁 شهر مجاني", col: "#7aa7ff", l1: `رأس المال ${money(+x.capital || 0)}`, l2: `ينتهي ${fmtDate(bl.next_at)}`};
   if (bl.carry > 0) return {lbl: "↪ مُرحّل", col: "var(--mute)", l1: `${nf(bl.carry)} أقل من 1$`, l2: `يُضاف في ${fmtDate(bl.next_at)}`};
-  if (b.status === "paid") return {lbl: "✅ مدفوع", col: "var(--green)", l1: `أرباحه ${nf(b.profit)} — دفع ${nf(b.paid)}`, l2: `حتى ${fmtDate(bl.next_at)}`};
+  if (b.status === "paid") return {lbl: "✅ مدفوع", col: "var(--green)", l1: `دفع ${nf(b.paid)} USDT`, l2: `حتى ${fmtDate(bl.next_at)}`};
   return {};
 }
 function subNotices(prev, cur) {
@@ -1666,6 +1698,15 @@ async function bootFirebase() {
         S.subs = snap.docs.map(d => ({uid: d.id, ...d.data()}));
         const n = S.subs.filter(x => x.status === "pending" && x.key_ok).length, b = $("#subsBadge");
         b.textContent = n; b.classList.toggle("hidden", !n);
+        S.subLive = S.subLive || {}; S.subLiveUn = S.subLiveUn || {};
+        for (const x of S.subs) if (["approved", "paused"].includes(x.status) && !S.subLiveUn[x.uid]) {
+          S.subLiveUn[x.uid] = fs.onSnapshot(fs.doc(fb.db, "bots", x.uid, "live", "status"), sn => {
+            S.subLive[x.uid] = sn.exists() ? sn.data() : null;
+            if (S.tab === "subs" && !$("#modalRoot .modal")) renderSubs();
+            if (S.subOpen === x.uid) subStats(x.uid);
+          }, () => {});
+          unsubs.push(() => { S.subLiveUn[x.uid]?.(); delete S.subLiveUn[x.uid]; });
+        }
         if (S.tab === "subs") renderSubs();
       }, err => toast("لا صلاحية لقائمة المشتركين: انشر قواعد Firestore الجديدة", "bad")));
       return;
