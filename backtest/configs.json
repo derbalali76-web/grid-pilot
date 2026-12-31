@@ -2376,5 +2376,27 @@
    "BT_PROFIT_MODE": "COLLECT",
    "STEP_MIN_PERCENT": 0.2
   }
+ },
+ "L10_70": {
+  "title": "L10_70",
+  "settings": {
+   "ACTIVE_CAPITAL": 7000.0,
+   "RESERVE_CAPITAL": 3000.0,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "STEP_MIN_PERCENT": 0.2
+  }
+ },
+ "L10_63": {
+  "title": "L10_63",
+  "settings": {
+   "ACTIVE_CAPITAL": 6300.0,
+   "RESERVE_CAPITAL": 3700.0,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "STEP_MIN_PERCENT": 0.2
+  }
  }
 }
