@@ -1325,10 +1325,10 @@ async function renderSignup() {
   const pub = await loadPub().catch(() => null);
   if (!pub) { el.innerHTML = `<div class="card">الخادم غير متاح حالياً، حاول لاحقاً.</div><button class="btn ghost" id="obOut" style="width:100%">تسجيل الخروج</button>`;
     return $("#obOut").onclick = () => fb.auth.signOut(fb.authObj); }
-  const minCap = +pub.min_capital || 500;
+  const minCap = +pub.min_capital || 4000;
   el.innerHTML = `<div class="card">
     <h2 style="margin-bottom:4px">👋 مرحباً بك في Grid Pilot</h2>
-    <div style="font-size:13px;color:var(--green)">🎁 الشهر الأول مجاني — بعده 10% من أرباحك المحققة فقط</div>
+    <div style="font-size:13px;color:var(--green)">🎁 الشهر الأول مجاني — بعده ${+pub.fee_flat || 20}$ شهرياً فقط</div>
     <label>اسمك</label><input id="obName" class="inp" value="${esc(d.name || "")}">
     <label>معرّف Binance الخاص بك (لنتعرف على دفعاتك)</label><input id="obBid" class="inp num" inputmode="numeric" value="${esc(d.binance_id || "")}">
     <div class="obx"><b>🔑 أنشئ مفتاح API في بايننس:</b><br>✅ فعّل: <b>Spot Trading</b> فقط<br>⛔ لا تفعّل: <b>السحب</b> أبداً
@@ -1550,7 +1550,8 @@ function subProfitCard(s) {
   const m = PMODES[p.mode] || PMODES.COLLECT;
   const lbl = p.mode === "CUSTOM" ? `${m[0]} ${p.split}/${100 - p.split}` : `${m[0]} ${m[1]}`;
   const first = S.isOwner ? `<div><span>${p.mode === "GAP" ? "🛡️ في الدعم الآن" : "⏳ بانتظار التوزيع"}</span><b class="num" style="color:var(--gold2)">${usd(p.mode === "GAP" ? ((s.fund || {}).funded_amt || 0) : p.pending)}</b></div>`
-    : `<div><span>🔒 محجوز للاشتراك</span><b class="num" style="color:#7aa7ff">${usd(p.held)}</b></div>`;
+    : p.held > 0 ? `<div><span>🔒 محجوز للاشتراك</span><b class="num" style="color:#7aa7ff">${usd(p.held)}</b></div>`
+    : `<div><span>📅 الاشتراك</span><b style="color:#7aa7ff">20$ شهرياً</b></div>`;
   return `<div class="card cmp" id="subProf" style="cursor:pointer">
     <div style="display:flex;justify-content:space-between;align-items:center"><b>💰 أرباحك</b><span style="font-size:12.5px;color:var(--gold2)">${lbl} ‹</span></div>
     <div class="grid3 tight" style="grid-template-columns:1fr 1fr;margin-top:8px">${first}
@@ -1566,9 +1567,9 @@ function profitSheet(s) {
     root.innerHTML = `<div class="modal-bg"><div class="modal"><h2 style="margin-bottom:10px">💰 ماذا تفعل بأرباحك؟</h2>
       ${S.isOwner ? `<div class="obx"><div class="rw"><span>ربح بانتظار التوزيع</span><b class="num" style="color:var(--gold2)">$${nf(p.pending || 0)}</b></div>
         <div class="rw"><span style="font-size:11.5px;color:var(--mute)">يوزّعه البوت تلقائياً كل 5 دقائق حسب اختيارك</span></div></div>`
-      : `<div class="obx" style="border-color:rgba(122,167,255,.45);background:rgba(122,167,255,.07)">
+      : !(p.held > 0) ? "" : `<div class="obx" style="border-color:rgba(122,167,255,.45);background:rgba(122,167,255,.07)">
         <div class="rw"><span>🔒 محجوز لاشتراكك</span><b class="num" style="font-size:18px;color:#7aa7ff">$${nf(p.held)}</b></div>
-        <div class="rw"><span style="font-size:11.5px;color:var(--mute)">10% من كل ربح تُحجز لتدفع اشتراكك بسهولة</span>
+        <div class="rw"><span style="font-size:11.5px;color:var(--mute)">مبلغ حُجز سابقاً — يمكنك إعادته للتداول</span>
         <button class="btn ghost" id="relHold" style="flex:none;width:auto;padding:3px 9px;font-size:11.5px" ${p.held > 0 ? "" : "disabled"}>إلغاء الحجز</button></div></div>`}
       <div style="font-size:13px;color:var(--mute);margin:10px 0 2px">اختر ما يفعله البوت ${S.isOwner ? "بأرباحك" : "بباقي الأرباح"}:</div>
       ${Object.entries(PMODES).map(([k, [ic, t, d]]) => `<div class="popt ${mode === k ? "on" : ""}" data-m="${k}"><span class="dot"></span>
@@ -1605,12 +1606,12 @@ function openBinance() {
 async function paySheet() {
   const d = S.sub || {}, b = d.bill; if (!b || b.status !== "open") return;
   const pub = await loadPub().catch(() => null) || {};
-  const left = Math.max(0, b.due - b.paid), fee10 = b.profit * 0.10, carry = b.fee - fee10, held = S.status?.sub?.held || 0;
+  const left = Math.max(0, b.due - b.paid), flat = +pub.fee_flat || 20, fee10 = b.profit * (+pub.fee_rate || 0), carry = b.fee - flat - fee10, held = S.status?.sub?.held || 0;
   const row = (l, v, c = "") => `<div class="rw"><span>${l}</span><b class="num" ${c ? `style="color:${c}"` : ""}>${v}</b></div>`;
   const root = $("#modalRoot");
   root.innerHTML = `<div class="modal-bg"><div class="modal"><h2 style="margin-bottom:4px">🔔 حان وقت التجديد</h2>
     <div class="muted" style="font-size:12.5px;margin-bottom:8px">مهلة الدفع حتى ${fmtDate(b.deadline)}</div>
-    <div class="obx">${row("أرباحك المحققة هذا الشهر", "$" + nf(b.profit), "var(--green)")}${row("10% من الأرباح", nf(fee10))}
+    <div class="obx">${row("الاشتراك الشهري", nf(flat))}${fee10 > 0.005 ? row("نسبة من الأرباح", nf(fee10)) : ""}
       ${carry > 0.005 ? row("مُرحّل من الشهر السابق", "+" + nf(carry)) : ""}${b.credit_in > 0 ? row("رصيدك السابق", "−" + nf(b.credit_in), "var(--green)") : ""}
       ${b.paid > 0 ? row("دفعت حتى الآن", "−" + nf(b.paid), "var(--green)") : ""}
       <div class="rw" style="border-top:1px solid var(--line);padding-top:4px"><span style="font-size:14px">المتبقي</span><b class="num" style="font-size:22px;color:var(--gold2)">${nf(left)} USDT</b></div></div>
