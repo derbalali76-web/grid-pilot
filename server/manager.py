@@ -363,6 +363,27 @@ class Manager:
     def start_bot(self, uid, cap):
         ref = self.db.collection("subscribers").document(uid)
         try:
+            # الدفع مقدّماً: لا تشغيل قبل دفع اشتراك الشهر (أو داخل فترة مدفوعة سابقاً)
+            d = ref.get().to_dict() or {}
+            t0 = now_ms()
+            b0, bill0 = dict(d.get("billing") or {}), dict(d.get("bill") or {})
+            credit0 = float(b0.get("credit", 0))
+            if t0 < float(b0.get("next_at", 0)) and not b0.get("trial"):
+                billing = b0                                   # ما زال داخل شهر مدفوع
+            elif bill0.get("first") and bill0.get("status") == "paid":
+                billing = {"credit": credit0}                  # دفع الشهر الأول
+                bill0["first"] = False
+            elif credit0 >= FEE_FLAT:
+                billing = {"credit": round(credit0 - FEE_FLAT, 2)}   # من رصيده
+            else:
+                if not (bill0.get("first") and bill0.get("status") == "open"):
+                    due = round(FEE_FLAT - credit0, 2)
+                    ref.set({"bill": {"id": t0, "first": True, "profit": 0.0, "fee": FEE_FLAT, "credit_in": round(credit0, 2),
+                                      "due": due, "paid": 0.0, "deadline": t0 + GRACE_DAYS * DAY_MS, "status": "open"},
+                             "billing": {**b0, "credit": 0.0},
+                             "run_msg": f"💳 ادفع اشتراك الشهر الأول {due:.2f} USDT عبر Binance Pay، ويبدأ بوتك تلقائياً فور وصول الدفع."}, merge=True)
+                    self.notify(uid, "💳 ادفع لتشغيل بوتك", f"الاشتراك {due:.2f} USDT شهرياً، يُدفع مقدّماً.")
+                return
             c = user_client(uid)
             fd = free_bal(c, "FDUSD")
             if fd < cap * 0.995:
@@ -377,10 +398,14 @@ class Manager:
             self.prepare(uid, cap)
             if sh("systemctl", "enable", "--now", unit(uid)):
                 t = now_ms()
-                ref.set({"running": True, "run_msg": "البوت يعمل", "started_at": firestore.SERVER_TIMESTAMP,
-                         "billing": {"start_ms": t, "start_realized": 0.0, "next_at": t + PERIOD_DAYS * DAY_MS,
-                                     "trial": True, "carry": 0.0, "credit": 0.0}}, merge=True)
-                self.notify(uid, "🚀 بوتك يعمل", f"رأس المال {cap:,.0f}$ — 56% تداول / 44% احتياط. الشهر الأول مجاني.", "success")
+                if "next_at" not in billing:
+                    billing = {"start_ms": t, "start_realized": 0.0, "next_at": t + PERIOD_DAYS * DAY_MS,
+                               "trial": False, "carry": 0.0, "credit": billing.get("credit", 0.0)}
+                upd = {"running": True, "run_msg": "البوت يعمل", "started_at": firestore.SERVER_TIMESTAMP, "billing": billing}
+                if bill0.get("id"):
+                    upd["bill"] = bill0
+                ref.set(upd, merge=True)
+                self.notify(uid, "🚀 بوتك يعمل", f"رأس المال {cap:,.0f}$ — اشتراكك ساري حتى {time.strftime('%Y-%m-%d', time.gmtime(billing['next_at'] / 1000))}.", "success")
                 log.info("Started bot for %s (capital %.2f)", uid, cap)
         except Exception as e:
             log.exception("start_bot %s: %s", uid, e)
