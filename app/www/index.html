@@ -392,7 +392,7 @@ header{padding-top:calc(8px + var(--safe-t));padding-bottom:6px}
   <input id="pass" class="inp" type="password" placeholder="كلمة المرور" autocomplete="current-password">
   <button id="loginBtn" class="btn primary">تسجيل الدخول</button>
   <button id="signupBtn" class="btn ghost" style="margin-top:10px">إنشاء حساب مشترك جديد</button>
-  <div class="muted" style="font-size:12px;margin-top:10px;text-align:center">🎁 الشهر الأول مجاني</div>
+  <div class="muted" style="font-size:12px;margin-top:10px;text-align:center">💳 الاشتراك 20$ شهرياً</div>
   <div id="loginErr" class="err" style="color:var(--red);margin-top:12px;font-size:13px"></div>
 </section>
 
@@ -1300,7 +1300,7 @@ function splitBox(cap) {
 }
 async function renderOnboard() {
   const el = $("#onboard"), d = S.sub;
-  const key = JSON.stringify([!!d, d?.status, d?.key_ok, d?.key_msg, d?.run_msg, d?.running, S.obEdit]);
+  const key = JSON.stringify([!!d, d?.status, d?.key_ok, d?.key_msg, d?.run_msg, d?.running, d?.bill?.status, d?.bill?.paid, S.obEdit]);
   if (key === S.obKey) return; S.obKey = key;
   const logout = `<button class="btn ghost" id="obOut" style="width:100%;margin-top:14px">تسجيل الخروج</button>`;
   const bind = () => { $("#obOut").onclick = () => fb.auth.signOut(fb.authObj); $("#obEdit") && ($("#obEdit").onclick = () => { S.obEdit = true; renderOnboard(); }); };
@@ -1312,8 +1312,13 @@ async function renderOnboard() {
       `<button class="btn primary" id="obEdit" style="width:100%;margin-top:14px">تعديل البيانات</button>`);
     if (d.key_ok == null) return box("🔍", "جارٍ فحص مفتاحك…", `<div class="muted" style="font-size:13px">يستغرق ثوانٍ قليلة.</div>`);
     return box("⏳", "طلبك قيد المراجعة", `<div style="font-size:13px;color:var(--green);margin-bottom:8px">${esc(d.key_msg || "✅ المفتاح سليم")}</div>
-      <div class="muted" style="font-size:13px;line-height:1.9">سيبدأ بوتك تلقائياً فور الموافقة على طلبك.</div>
+      <div class="muted" style="font-size:13px;line-height:1.9">بعد الموافقة تدفع اشتراك الشهر الأول، ويبدأ بوتك تلقائياً.</div>
       <div style="text-align:right">${splitBox(+d.capital || 0)}</div>`, `<button class="btn ghost" id="obEdit" style="width:100%">تعديل البيانات</button>`);
+  }
+  if ((d.status === "approved" || d.status === "paused") && d.bill?.first && d.bill.status === "open") {
+    box("💳", "ادفع لتشغيل بوتك", `<div class="muted" style="font-size:13px;line-height:1.9">تمت الموافقة على طلبك ✅<br>ادفع اشتراك الشهر الأول <b class="num" style="color:var(--gold2)">${nf(Math.max(0, d.bill.due - d.bill.paid))}</b> USDT، ويبدأ بوتك تلقائياً فور وصول الدفع.</div>`,
+      `<button class="btn primary" id="obPay" style="width:100%;margin-top:14px">💳 طريقة الدفع</button>`);
+    $("#obPay").onclick = () => paySheet(); return;
   }
   if (d.status === "approved" || d.status === "paused") return box("🚀", "جارٍ تشغيل بوتك…", `<div class="muted" style="font-size:13px">${esc(d.run_msg || "لحظات ويظهر لك بوتك.")}</div>`);
   if (d.status === "rejected") return box("✋", "لم يُقبل طلبك", `<div class="muted" style="font-size:13px">تواصل مع صاحب البوت لمعرفة السبب.</div>`);
@@ -1328,7 +1333,7 @@ async function renderSignup() {
   const minCap = +pub.min_capital || 4000;
   el.innerHTML = `<div class="card">
     <h2 style="margin-bottom:4px">👋 مرحباً بك في Grid Pilot</h2>
-    <div style="font-size:13px;color:var(--green)">🎁 الشهر الأول مجاني — بعده ${+pub.fee_flat || 20}$ شهرياً فقط</div>
+    <div style="font-size:13px;color:var(--green)">💳 الاشتراك ${+pub.fee_flat || 20}$ شهرياً — يُدفع مقدّماً عبر Binance Pay</div>
     <label>اسمك</label><input id="obName" class="inp" value="${esc(d.name || "")}">
     <label>معرّف Binance الخاص بك (لنتعرف على دفعاتك)</label><input id="obBid" class="inp num" inputmode="numeric" value="${esc(d.binance_id || "")}">
     <div class="obx"><b>🔑 أنشئ مفتاح API في بايننس:</b><br>✅ فعّل: <b>Spot Trading</b> فقط<br>⛔ لا تفعّل: <b>السحب</b> أبداً
@@ -1609,8 +1614,8 @@ async function paySheet() {
   const left = Math.max(0, b.due - b.paid), flat = +pub.fee_flat || 20, fee10 = b.profit * (+pub.fee_rate || 0), carry = b.fee - flat - fee10, held = S.status?.sub?.held || 0;
   const row = (l, v, c = "") => `<div class="rw"><span>${l}</span><b class="num" ${c ? `style="color:${c}"` : ""}>${v}</b></div>`;
   const root = $("#modalRoot");
-  root.innerHTML = `<div class="modal-bg"><div class="modal"><h2 style="margin-bottom:4px">🔔 حان وقت التجديد</h2>
-    <div class="muted" style="font-size:12.5px;margin-bottom:8px">مهلة الدفع حتى ${fmtDate(b.deadline)}</div>
+  root.innerHTML = `<div class="modal-bg"><div class="modal"><h2 style="margin-bottom:4px">${b.first ? "💳 اشتراك الشهر الأول" : "🔔 حان وقت التجديد"}</h2>
+    <div class="muted" style="font-size:12.5px;margin-bottom:8px">${b.first ? "يبدأ بوتك تلقائياً فور وصول الدفع" : `مهلة الدفع حتى ${fmtDate(b.deadline)}`}</div>
     <div class="obx">${row("الاشتراك الشهري", nf(flat))}${fee10 > 0.005 ? row("نسبة من الأرباح", nf(fee10)) : ""}
       ${carry > 0.005 ? row("مُرحّل من الشهر السابق", "+" + nf(carry)) : ""}${b.credit_in > 0 ? row("رصيدك السابق", "−" + nf(b.credit_in), "var(--green)") : ""}
       ${b.paid > 0 ? row("دفعت حتى الآن", "−" + nf(b.paid), "var(--green)") : ""}
