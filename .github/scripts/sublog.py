@@ -1,9 +1,11 @@
 import subprocess, os, sys
 sys.path.insert(0, "/opt/gridbot/server"); os.chdir("/opt/gridbot/server")
 for uid in os.listdir("/opt/gridbot/users"):
-    out = subprocess.run(["journalctl", "-u", f"gridbot@{uid}", "--since", "-20 min", "--no-pager"], capture_output=True, text=True).stdout
+    out = subprocess.run(["journalctl", "-u", f"gridbot@{uid}", "--since", "-40 min", "--no-pager"], capture_output=True, text=True).stdout
     lines = [l for l in out.splitlines() if "api_key" not in l.lower() and "secret" not in l.lower()]
-    for l in lines[-30:]:
+    skip = ("=====", "SOLFDUSD |", "Price  ", "Realized", "Order value", "Offset", "Orders", "Equity", "Caution", "Fee guard")
+    lines = [l for l in lines if not any(k in l for k in skip)]
+    for l in lines[-40:]:
         print("SL", l[-240:])
 import firebase_admin
 from firebase_admin import credentials, firestore
