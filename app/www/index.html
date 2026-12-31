@@ -388,7 +388,7 @@ header{padding-top:calc(8px + var(--safe-t));padding-bottom:6px}
   <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#1A1203" stroke-width="2.2" stroke-linecap="round"><path d="M3 17l5-5 4 4 8-9"/><path d="M3 21h18M3 7h4M3 12h2"/></svg></div>
   <h1>Grid Pilot</h1>
   <p>لوحة التحكم في بوت السكالبينغ الشبكي</p>
-  <input id="email" class="inp" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
+  <input id="email" class="inp" type="email" dir="ltr" autocapitalize="off" spellcheck="false" placeholder="البريد الإلكتروني" autocomplete="username">
   <input id="pass" class="inp" type="password" placeholder="كلمة المرور" autocomplete="current-password">
   <button id="loginBtn" class="btn primary">تسجيل الدخول</button>
   <button id="signupBtn" class="btn ghost" style="margin-top:10px">إنشاء حساب مشترك جديد</button>
@@ -1681,19 +1681,22 @@ async function bootFirebase() {
       else { $("#app").classList.add("hidden"); $("#onboard").classList.remove("hidden"); renderOnboard(); }
     }, err => toast("تعذّر قراءة اشتراكك: " + err.code, "bad")));
   });
+  // يحذف الرموز الخفية (اتجاه النص، المسافات الصفرية) ويحوّل الأرقام العربية — سببها لوحات المفاتيح العربية
+  const cleanEmail = v => v.normalize("NFKC").replace(/[\s\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u061C]/g, "")
+    .replace(/[\u0660-\u0669]/g, c => c.charCodeAt(0) - 0x660).replace(/[\u06F0-\u06F9]/g, c => c.charCodeAt(0) - 0x6F0).toLowerCase();
   $("#signupBtn").onclick = async () => {
     $("#loginErr").textContent = "";
-    const email = $("#email").value.trim(), pass = $("#pass").value;
+    const email = cleanEmail($("#email").value), pass = $("#pass").value;
     if (!email || pass.length < 6) return $("#loginErr").textContent = "اكتب بريدك وكلمة مرور من 6 أحرف على الأقل، ثم اضغط إنشاء حساب";
     $("#signupBtn").innerHTML = `<span class="spinner"></span>`;
     try { await authM.createUserWithEmailAndPassword(fb.authObj, email, pass); }
-    catch (e) { $("#loginErr").textContent = e.code === "auth/email-already-in-use" ? "هذا البريد مسجّل — اضغط تسجيل الدخول" : "تعذّر إنشاء الحساب: " + e.code; }
+    catch (e) { $("#loginErr").textContent = e.code === "auth/email-already-in-use" ? "هذا البريد مسجّل — اضغط تسجيل الدخول" : e.code === "auth/invalid-email" ? "البريد غير صحيح — امسحه واكتبه من جديد بالأحرف الإنجليزية" : e.code === "auth/weak-password" ? "كلمة المرور ضعيفة: 6 أحرف على الأقل" : "تعذّر إنشاء الحساب: " + e.code; }
     $("#signupBtn").textContent = "إنشاء حساب مشترك جديد";
   };
   $("#loginBtn").onclick = async () => {
     $("#loginErr").textContent = "";
     $("#loginBtn").innerHTML = `<span class="spinner"></span>`;
-    try { await authM.signInWithEmailAndPassword(fb.authObj, $("#email").value.trim(), $("#pass").value); }
+    try { await authM.signInWithEmailAndPassword(fb.authObj, cleanEmail($("#email").value), $("#pass").value); }
     catch (e) { $("#loginErr").textContent = "تعذّر الدخول: تحقق من البريد وكلمة المرور"; }
     $("#loginBtn").textContent = "تسجيل الدخول";
   };
