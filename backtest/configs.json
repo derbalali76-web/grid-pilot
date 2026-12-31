@@ -2398,5 +2398,16 @@
    "BT_PROFIT_MODE": "COLLECT",
    "STEP_MIN_PERCENT": 0.2
   }
+ },
+ "L10_75": {
+  "title": "L10_75",
+  "settings": {
+   "ACTIVE_CAPITAL": 7500.0,
+   "RESERVE_CAPITAL": 2500.0,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "STEP_MIN_PERCENT": 0.2
+  }
  }
 }
