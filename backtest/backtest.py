@@ -199,6 +199,37 @@ def run(cfg_name, cfg, candles, label="", warmup=(), sec=False):
         if float(getattr(S, "BT_ACC_BUDGET", 0) or 0) > 0 else None
     if acc:
         acc.closes = list(feed.daily[-acc.ma_days:])   # المتوسط من بيانات ما قبل البداية
+    # تقسيم مرن حسب الاتجاه (اختبار): نسبة الشبكة فوق المتوسط اليومي غيرها تحته
+    tr_ma = int(getattr(S, "BT_TREND_MA", 0) or 0)
+    tr = {"up": None, "days": 0, "switches": 0, "up_days": 0} if tr_ma else None
+
+    def trend_check(px):
+        if len(feed.daily) == tr["days"]:
+            return
+        tr["days"] = len(feed.daily)
+        if len(feed.daily) < tr_ma:
+            return
+        ma = sum(feed.daily[-tr_ma:]) / tr_ma
+        band = float(getattr(S, "BT_TREND_BAND", 0.02))
+        st = tr["up"]
+        if st is None:
+            st = px >= ma
+        elif st and px < ma * (1 - band):
+            st = False
+        elif not st and px > ma * (1 + band):
+            st = True
+        if st:
+            tr["up_days"] += 1
+        if st != tr["up"]:
+            if tr["up"] is not None:
+                tr["switches"] += 1
+            tr["up"] = st
+            share = float(S.BT_TREND_UP_SHARE if st else S.BT_TREND_DN_SHARE)
+            tot = float(S.ACTIVE_CAPITAL) + float(S.RESERVE_CAPITAL)
+            S.ACTIVE_CAPITAL = round(tot * share, 2)
+            S.RESERVE_CAPITAL = round(tot - S.ACTIVE_CAPITAL, 2)
+            if started:
+                eng.sync_layer_count()
     start_cap = grid_cap + external + engine_sg + (low.start if low else 0) + (acc.start if acc else 0)
 
     def belts_value(px):
@@ -226,6 +257,8 @@ def run(cfg_name, cfg, candles, label="", warmup=(), sec=False):
 
     for ts, o, h, l, c in candles:
         feed.observe(ts, c, h, l)
+        if tr:
+            trend_check(c)
         path = (c,) if sec else ((l, h, c) if c >= o else (h, l, c))
         if not started:
             clock.now = ts
@@ -300,6 +333,7 @@ def run(cfg_name, cfg, candles, label="", warmup=(), sec=False):
             "sg_coin_gain": round(float(E.D(eng.sg.get("coin_gain", "0"))), 3), "sg_rebal": eng.sg.get("rebal_count", 0),
             "sg_rebal_spent": round(float(E.D(eng.sg.get("rebal_spent", "0"))), 2)} if eng.sg.get("slots") else {}),
         "hunt_cycles": eng.hunt_cycles,
+        **({"trend_switches": tr["switches"], "trend_up_days": tr["up_days"]} if tr else {}),
         **({"low_cycles": low.cycles, "low_profit": round(low.profit, 2), "low_value": round(low.value(last_price), 2),
             "low_open_pos": len(low.pos)} if low else {}),
         **({"up_cycles": up.cycles, "up_pnl": round(up.pnl(last_price), 2), "up_forced": up.forced,
@@ -340,7 +374,8 @@ def main():
         candles = (row for m in months(a.start, a.end) for row in load_month(a.symbol, m, a.interval))
         y, mo = map(int, a.start.split("-"))
         ws = []
-        for _ in range(a.warmup_months):  # أشهر قبل البداية لحساب المتوسط المتحرك
+        tma = int(cfg.get("settings", {}).get("BT_TREND_MA", 0) or 0)
+        for _ in range(max(a.warmup_months, tma // 30 + 1)):  # أشهر قبل البداية لحساب المتوسط المتحرك
             mo -= 1
             if mo == 0:
                 y, mo = y - 1, 12

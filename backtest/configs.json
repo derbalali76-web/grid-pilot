@@ -2409,5 +2409,50 @@
    "BT_PROFIT_MODE": "COLLECT",
    "STEP_MIN_PERCENT": 0.2
   }
+ },
+ "T200": {
+  "title": "T200",
+  "settings": {
+   "ACTIVE_CAPITAL": 5600.0,
+   "RESERVE_CAPITAL": 4400.0,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "STEP_MIN_PERCENT": 0.2,
+   "BT_TREND_MA": 200,
+   "BT_TREND_UP_SHARE": 0.75,
+   "BT_TREND_DN_SHARE": 0.56,
+   "BT_TREND_BAND": 0.02
+  }
+ },
+ "T100": {
+  "title": "T100",
+  "settings": {
+   "ACTIVE_CAPITAL": 5600.0,
+   "RESERVE_CAPITAL": 4400.0,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "STEP_MIN_PERCENT": 0.2,
+   "BT_TREND_MA": 100,
+   "BT_TREND_UP_SHARE": 0.75,
+   "BT_TREND_DN_SHARE": 0.56,
+   "BT_TREND_BAND": 0.02
+  }
+ },
+ "T50": {
+  "title": "T50",
+  "settings": {
+   "ACTIVE_CAPITAL": 5600.0,
+   "RESERVE_CAPITAL": 4400.0,
+   "FILL_START": 0.15,
+   "FILL_DOUBLE": 0.2,
+   "BT_PROFIT_MODE": "COLLECT",
+   "STEP_MIN_PERCENT": 0.2,
+   "BT_TREND_MA": 50,
+   "BT_TREND_UP_SHARE": 0.75,
+   "BT_TREND_DN_SHARE": 0.56,
+   "BT_TREND_BAND": 0.02
+  }
  }
 }
