@@ -20,25 +20,32 @@ from backtest import load_month, months  # noqa: E402
 
 
 @njit(cache=True)
-def outcomes(h, l, c, idx, s, f, fill_h, hold_h):
+def outcomes(h, l, c, idx, s, f, fill_h, hold_h, tie_skip, side):
     n = len(c)
     res = np.full(len(idx), np.nan)
     kind = np.zeros(len(idx), np.int8)   # 0 لا تنفيذ، 1 ربح، 2 خسارة إجبارية، 3 تقييم بالسوق
     for k in range(len(idx)):
         t = idx[k]
-        a = c[t] * (1 + s)
+        a = c[t] * (1 + s * side)
         j = -1
         for u in range(t + 1, min(n, t + fill_h)):
-            if h[u] >= a:
+            if (side > 0 and h[u] >= a) or (side < 0 and l[u] <= a):
                 j = u
                 break
         if j < 0:
             continue
         lo, hi = a * (1 - s), a * (1 + f)
+        if side < 0:      # المرآة: شراء تحت السعر، بيع فوقه، وقف خسارة تحته (مثل الشبكة مع وقف)
+            lo, hi = a * (1 - f), a * (1 + s)
         done = False
         for u in range(j + 1, min(n, j + hold_h)):
             win, loss = l[u] <= lo, h[u] >= hi
-            if win and loss:          # نفس الدقيقة: نفترض الأسوأ
+            if side < 0:
+                win, loss = h[u] >= hi, l[u] <= lo
+            if win and loss:          # نفس الدقيقة: نفترض الأسوأ (أو نتجاهلها)
+                if tie_skip:
+                    done = True
+                    break
                 res[k] = -f
                 kind[k] = 2
                 done = True
@@ -55,9 +62,12 @@ def outcomes(h, l, c, idx, s, f, fill_h, hold_h):
                 break
         if not done:
             e = min(n - 1, j + hold_h - 1)
-            res[k] = (a - c[e]) / a
+            res[k] = (a - c[e]) / a * side
             kind[k] = 3
     return res, kind
+
+
+TS = None
 
 
 def features(c, idx):
@@ -83,6 +93,8 @@ def features(c, idx):
         vol[k] = r[t - 59:t + 1].std()
         dd[k] = c[t] / c[t - 4320:t + 1].max() - 1
     out.update(er=er, vr=vr, trend=tr, vol=vol, dd=dd)
+    out["hour"] = ((TS[idx] // 3600000) % 24).astype(float)
+    out["weekend"] = ((((TS[idx] // 86400000) + 4) % 7) >= 5).astype(float)
     return out
 
 
@@ -90,24 +102,33 @@ def main():
     start, end = sys.argv[1], sys.argv[2]
     rows = [row for m in months(start, end) for row in load_month("SOLUSDT", m)]
     a = np.array([[x[2], x[3], x[4]] for x in rows], dtype=np.float64)
+    global TS
+    TS = (np.array([x[0] for x in rows]) * 1000).astype(np.int64)
     h, l, c = a[:, 0], a[:, 1], a[:, 2]
     print(f"minutes {len(c)}  price {c[0]:.2f} → {c[-1]:.2f}", flush=True)
     idx = np.arange(4320, len(c) - 1, 15)
     F = features(c, idx)
     report = {}
-    for s in (0.0012, 0.002, 0.003, 0.005):
-        for f in (0.01, 0.02, 0.03, 0.05):
-            res, kind = outcomes(h, l, c, idx, s, f, 1440, 43200)
+    for side, s, f, tie in ((1, .0012, .03, 1), (1, .002, .03, 1), (1, .002, .10, 0), (1, .002, .15, 0),
+                            (-1, .002, .03, 0), (-1, .002, .10, 0), (-1, .0012, .03, 0)):
+        if True:
+            res, kind = outcomes(h, l, c, idx, s, f, 1440, 43200, tie, side)
             m = ~np.isnan(res)
             ev = res[m].mean() * 1e4
             pw = (kind[m] == 1).mean()
-            key = f"s{s*100:.2f}_f{f*100:.0f}"
+            key = f"{'belt' if side > 0 else 'grid'}_s{s*100:.2f}_f{f*100:.0f}_tie{'skip' if tie else 'worst'}"
             row = {"fills": int(m.sum()), "ev_bp": round(ev, 2), "p_win": round(pw, 4),
                    "p_rw": round(f / (s + f), 4), "forced": round((kind[m] == 2).mean(), 4)}
             # حسب المؤشرات (خُمسيات)
             for name, x in F.items():
                 xm = x[m]
                 ok = ~np.isnan(xm)
+                if name in ("hour", "weekend"):
+                    b = (xm[ok] // 5).astype(int) if name == "hour" else xm[ok].astype(int)
+                    nb = 5 if name == "hour" else 2
+                    rr = res[m][ok]
+                    row[name] = [[i, round(rr[b == i].mean() * 1e4, 2), int((b == i).sum())] for i in range(nb)]
+                    continue
                 q = np.nanquantile(xm[ok], [0.2, 0.4, 0.6, 0.8])
                 b = np.digitize(xm[ok], q)
                 rr = res[m][ok]
